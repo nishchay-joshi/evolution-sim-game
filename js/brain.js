@@ -89,7 +89,7 @@
   }
 
   Brain.I = I; Brain.H = H; Brain.O = O;
-  Brain.INPUTS = ['Food closeness', 'Food left/right', 'Food ahead', 'Enemy closeness', 'Enemy left/right', 'Enemy ahead', 'Stronger than enemy', 'Energy', 'Health', 'Always on'];
+  Brain.INPUTS = ['Food closeness', 'Food left/right', 'Food ahead', 'Enemy closeness', 'Enemy left/right', 'Enemy ahead', 'Outranks enemy', 'Energy', 'Health', 'Always on'];
   Brain.OUTPUTS = ['Turn', 'Speed'];
   Evo.Brain = Brain;
 })(typeof window === 'undefined' ? globalThis : window);

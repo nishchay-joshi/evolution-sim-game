@@ -16,7 +16,7 @@
       this.creatures = []; this.food = []; this.effects = []; this.events = [];
       this.tension = Array.from({ length: N }, () => new Float32Array(N));
       this.truce = Array.from({ length: N }, () => new Float64Array(N));
-      this.wars = []; this.iceUntil = 0;
+      this.wars = []; this.calmUntil = 1200; this.iceUntil = 0;
       this.best = Array(N).fill(null);       // most successful creature of each species, for rescues
       this.deadSince = Array(N).fill(-1);
       this.totals = { births: 0, starved: 0, killed: 0, old: 0, eaten: 0 };
@@ -90,15 +90,16 @@
     // ---- wars ----
     declareWar(a, b, why) {
       if (a === b || this.war(a, b)) return false;
-      this.wars.push({ a, b, start: this.tick, until: this.tick + 1500 + this.rng() * 1500, dead: [0, 0] });
+      this.wars.push({ a, b, start: this.tick, until: this.tick + 900 + this.rng() * 900, dead: [0, 0] });
       this.log(`${SPECIES[a].name} and ${SPECIES[b].name} go to war${why ? ' ' + why : ''}`, a);
       return true;
     }
 
     makePeace(w, why) {
       this.wars = this.wars.filter((o) => o !== w);
+      this.calmUntil = this.tick + 1200; // nobody starts a new war right away
       this.tension[w.a][w.b] = this.tension[w.b][w.a] = 0;
-      this.truce[w.a][w.b] = this.truce[w.b][w.a] = this.tick + 1500;
+      this.truce[w.a][w.b] = this.truce[w.b][w.a] = this.tick + 4000;
       const lost = `${SPECIES[w.a].name} lost ${w.dead[0]}, ${SPECIES[w.b].name} lost ${w.dead[1]}`;
       this.log(`${why || 'Peace'}: ${lost}`, w.a);
     }
@@ -110,8 +111,8 @@
         else if (this.tick > w.until) this.makePeace(w);
       }
       for (let a = 0; a < N; a++) for (let b = a + 1; b < N; b++) {
-        this.tension[a][b] = Math.max(0, this.tension[a][b] - 0.25);
-        if (this.cfg.autoWars && this.tension[a][b] > 100 && this.tick > this.truce[a][b] && this.wars.length < 3 && alive[a] > 5 && alive[b] > 5) this.declareWar(a, b, 'over food');
+        this.tension[a][b] = Math.max(0, this.tension[a][b] - 1.2);
+        if (this.cfg.autoWars && this.tick > this.calmUntil && this.tension[a][b] > 100 && this.tick > this.truce[a][b] && this.wars.length < 2 && alive[a] > 5 && alive[b] > 5) this.declareWar(a, b, 'over food');
       }
     }
 
@@ -169,9 +170,10 @@
         return set;
       });
 
-      // A species above its fair share burns more energy. Without this, one species always takes over.
+      // A species above its fair share burns more energy, and a rare one burns less.
+      // Without this, one species always takes over.
       const total = this.creatures.length || 1;
-      this.crowd = SPECIES.map((_, s) => 1 + cfg.crowding * 3 * Math.max(0, this.count(s) / total - 1 / N));
+      this.crowd = SPECIES.map((_, s) => Math.max(0.5, 1 + cfg.crowding * 2.5 * (this.count(s) / total - 1 / N)));
 
       for (const c of this.creatures.slice()) if (!c.dead) this.live(c, foes[c.species]);
       this.creatures = this.creatures.filter((c) => !c.dead);
@@ -261,7 +263,7 @@
 
     revive(s) {
       const b = this.best[s];
-      for (let i = 0; i < 8; i++) this.add(s, this.mutate(b ? b.stats : this.base[s]), b ? b.brain.child(this.rng, this.cfg.mutation, this.cfg.inheritLearned) : Brain.random(this.rng));
+      for (let i = 0; i < 12; i++) this.add(s, this.mutate(b ? b.stats : this.base[s]), b ? b.brain.child(this.rng, this.cfg.mutation, this.cfg.inheritLearned) : Brain.random(this.rng));
       this.deadSince[s] = -1;
       this.log(`${SPECIES[s].name} return`, s);
     }
