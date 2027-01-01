@@ -47,3 +47,20 @@ test('lightning hurts only what is close, and the Leviathan pays out', () => {
   w.bolt(c.x, c.y); assert.ok(c.dead || c.hp < w.maxHp(c)); assert.equal(far.hp, hp);
   w.callBoss(); w.hitBoss(99999, 2); assert.equal(w.boss, null); assert.equal(w.teams[2].points, 60);
 });
+test('tutorial: every step can be completed, in order', () => {
+  require('../js/tutorial.js');
+  let tab = 'perks', picked = null;
+  const g = newGame({ tutorial: true, level: 'easy' }), w = g.world, t = new Evo.Tutorial(g, { tab: () => tab, picked: () => picked });
+  const run = (n) => { for (let i = 0; i < n; i++) { g.step(); t.check(); } };
+  const expect = (title) => assert.equal(t.step.title, title);
+  run(100); expect('This is your species'); t.next();
+  picked = w.creatures.find((c) => c.species === 0); run(1); expect('Give an order');
+  g.me.rally = t.mark; run(900); expect('Feed them');
+  g.pay('food'); run(1); expect('Throw a rival'); assert.ok(t.mark);
+  g.pay('grab'); run(1); expect('Strike with lightning');
+  g.pay('bolt'); run(1); expect('Evolve'); assert.ok(g.me.points >= 60);
+  g.buy('venom'); run(1); expect('Start a war');
+  const foe = w.nests.find((n) => n.owner !== 0).owner; w.declareWar(0, foe); run(1); expect('Take their nest');
+  g.me.rally = t.mark; run(3000); expect('You are ready');
+  assert.equal(g.state, 'playing');
+});

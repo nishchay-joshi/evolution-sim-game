@@ -6,11 +6,13 @@
   const MAX_ENERGY = 100, HUNGER_FROM = 9000, FINAL_WAR = 13000;
 
   class Game {
-    constructor({ player, level, seed }) {
+    constructor({ player, level, seed, tutorial }) {
       this.player = player; this.level = level || 'normal';
       this.world = new World({ player, rescue: false, crowding: 0.5, inheritLearned: true, startEach: 18, maxPop: 240 }, seed, Evo.STARTERS);
-      this.energy = 60; this.state = 'playing'; this.boosts = SPECIES.map(() => 0); this.asked = -9999; this.used = 0;
-      this.me.points = 20;
+      this.energy = 60; this.state = 'playing'; this.boosts = SPECIES.map(() => 0); this.asked = -9999;
+      this.me.points = 20; this.uses = {}; for (const id in POWERS) this.uses[id] = 0;
+      this.tutorial = !!tutorial;
+      if (tutorial) this.setUpPractice();
       this.world.log(`Lead the ${SPECIES[player].name}. Be the last species standing`, player);
     }
     get me() { return this.world.teams[this.player]; }
@@ -18,6 +20,7 @@
 
     step() {
       if (this.state !== 'playing') return this.world.step();
+      if (this.tutorial) return this.practise();
       const w = this.world;
       w.step();
       this.energy = Math.min(MAX_ENERGY, this.energy + 1 / 14);
@@ -27,6 +30,20 @@
       if (w.tick > HUNGER_FROM) w.foodScale = Math.max(0.3, 1 - (w.tick - HUNGER_FROM) / 9000);
       if (w.tick === FINAL_WAR) this.finalWar();
       if (w.tick % 10 === 0) this.checkEnd();
+    }
+
+    // ---- tutorial: a calm world where nobody starves and rivals don't plot ----
+    setUpPractice() {
+      const w = this.world, left = SPECIES.map(() => 0);
+      Object.assign(w.cfg, { autoWars: false, alliances: false, boss: false, maxPop: 110 });
+      w.creatures = w.creatures.filter((c) => c.species === this.player || ++left[c.species] <= 6);
+    }
+    practise() {
+      const w = this.world;
+      w.step();
+      this.energy = Math.max(50, Math.min(MAX_ENERGY, this.energy + 1 / 14));
+      for (const c of w.creatures) { c.energy = Math.max(c.energy, c.species === this.player ? 90 : 60); c.age = Math.min(c.age, 900); }
+      for (const x of w.wars) x.until = Infinity;
     }
 
     finalWar() {
@@ -96,7 +113,7 @@
 
     // ---- god powers ----
     canUse(id) { return this.state === 'playing' && this.energy >= POWERS[id].cost; }
-    pay(id) { if (!this.canUse(id)) return false; this.energy -= POWERS[id].cost; if (POWERS[id].cost) this.used++; return true; }
+    pay(id) { if (!this.canUse(id)) return false; this.energy -= POWERS[id].cost; this.uses[id]++; return true; }
   }
 
   Game.LEVELS = LEVELS; Game.MAX_ENERGY = MAX_ENERGY;
