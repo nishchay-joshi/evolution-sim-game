@@ -2,7 +2,7 @@
 
 Five species fight for food, evolve, learn and go to war. Lead one of them to victory, or watch the world in the sandbox. Plain JavaScript, nothing to install.
 
-**Play:** open `index.html` in a browser.
+**Play:** https://nishchay-joshi.github.io/evolution-sim-game/
 
 New here? Press **Tutorial** in the menu. It takes a couple of minutes, and you can replay it whenever you like.
 
