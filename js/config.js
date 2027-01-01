@@ -4,9 +4,9 @@
 
   // The five stats. Every creature has its own value for each, from 1 to 10.
   Evo.STATS = [
-    { key: 'forage', name: 'Food finding', does: 'sees food and enemies from further away' },
+    { key: 'forage', name: 'Food finding', does: 'sees further and gets more out of each meal' },
     { key: 'health', name: 'Health', does: 'takes more hits before dying' },
-    { key: 'life', name: 'Lifespan', does: 'lives longer before old age' },
+    { key: 'life', name: 'Lifespan', does: 'lives longer, burns energy slower and bites harder with age' },
     { key: 'speed', name: 'Speed', does: 'moves faster, burns more energy' },
     { key: 'attack', name: 'Attack', does: 'bites harder in a war' },
   ];
@@ -77,13 +77,16 @@
   // What a stat value means in the world.
   Evo.trait = {
     vision: (s) => 50 + 15 * s.forage,
-    maxHp: (s) => 40 + 16 * s.health,
+    maxHp: (s) => 64 + 10 * s.health,
     maxAge: (s) => 1200 + 380 * s.life,
     topSpeed: (s) => 0.7 + 0.2 * s.speed,
     bite: (s) => 3 + 2 * s.attack,
-    radius: (s) => 6 + 0.55 * s.health,
+    radius: (s) => 6.6 + 0.4 * s.health,
     // Energy burned per tick just by existing. Every point in every stat costs something.
     upkeep: (s) => 0.02 + 0.0016 * (s.forage + s.health + s.life + s.speed + s.attack),
+    thrift: (s) => 1.24 - 0.06 * s.life,    // long-lived creatures burn slower
+    veteran: (age, s) => 1 + (age / 11000) * (s.life / 4), // experience: older creatures bite harder
+    digest: (s) => 0.82 + 0.045 * s.forage, // good foragers get more out of each meal
   };
 
   // Power rating, 10 to 100: the weighted average of all five stats, times 10.

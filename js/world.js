@@ -390,9 +390,9 @@
         c.throttle = (out[1] + 1) / 2;
       }
       let turn = c.turn, throttle = c.throttle;
-      if (team.rally && c.energy > 45) { // answer the call, unless starving
+      if (team.rally && c.energy > 65) { // answer the call, unless hungry
         const d = this.dist(c, team.rally);
-        if (d > 40) {
+        if (d > 60) {
           const a = Math.atan2(this.dy(c, team.rally), this.dx(c, team.rally)) - c.angle;
           turn = turn * 0.45 + Math.max(-0.11, Math.min(0.11, Math.atan2(Math.sin(a), Math.cos(a)) * 0.2));
           throttle = Math.max(0.75, throttle);
@@ -408,7 +408,7 @@
       }
       this.wrap(c);
 
-      const burn = (trait.upkeep(s) + 0.014 * v * v) * this.crowd[c.species] * (perks.thrift ? 0.8 : 1);
+      const burn = (trait.upkeep(s) + 0.014 * v * v) * trait.thrift(s) * this.crowd[c.species] * (perks.thrift ? 0.8 : 1);
       c.energy -= burn; c.reward -= burn / 20;
       c.age++;
       if (c.cooldown) c.cooldown--;
@@ -431,7 +431,7 @@
         const f = this.food[i];
         if (Math.abs(f.x - c.x) > reach || Math.abs(f.y - c.y) > reach) continue;
         this.food[i] = this.food[this.food.length - 1]; this.food.pop();
-        const gain = Math.min(cfg.foodEnergy * (f.rich ? 2 : 1), MAX_ENERGY - c.energy);
+        const gain = Math.min(cfg.foodEnergy * trait.digest(s) * (f.rich ? 2 : 1), MAX_ENERGY - c.energy);
         c.energy += gain; c.reward += gain / 20; c.eaten++; this.totals.eaten++;
         this.quarrel(c);
         break;
@@ -461,6 +461,7 @@
         // The power rating decides the edge: an even match is x1, a much stronger biter gets up to x1.5.
         const a = this.rating(c), b = this.rating(o), his = this.teams[o.species].perks;
         let hit = trait.bite(c.stats) * (a + b > 0 ? 0.5 + a / (a + b) : 1);
+        hit *= trait.veteran(c.age, c.stats);
         if (c.champ) hit *= 1.2;
         if (mine.perks.pack) hit *= 1 + Math.min(0.5, 0.1 * (this.near(c.x, c.y, 70).filter((m) => m.species === c.species).length - 1));
         if (mine.ambush > this.tick) hit *= 1.5;
