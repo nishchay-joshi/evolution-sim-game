@@ -20,7 +20,44 @@
     { name: 'Fangs', color: '#ff7a66', base: { forage: 4, health: 4, life: 4, speed: 4, attack: 9 } },
   ];
 
+  // Upgrades a species can buy with points in game mode.
+  Evo.PERKS = {
+    venom: { name: 'Venom', cost: 40, does: 'Bites keep hurting for a few seconds' },
+    armor: { name: 'Armor', cost: 40, does: 'Take 30% less damage from bites' },
+    pack: { name: 'Pack hunting', cost: 45, does: 'Bite harder with friends nearby, up to +50%' },
+    camo: { name: 'Camouflage', cost: 35, does: 'Enemies only notice you up close' },
+    split: { name: 'Splitting', cost: 60, does: 'Half of those killed in war split into two young' },
+    thrift: { name: 'Slow burn', cost: 50, does: 'Burn 20% less energy' },
+    frenzy: { name: 'Bloodlust', cost: 45, does: 'A kill restores full health' },
+    immune: { name: 'Toxin proof', cost: 30, does: 'Toxic water and plague do nothing to you' },
+  };
+
+  Evo.ZONES = {
+    desert: { name: 'Desert', speed: 1.15 },  // hardly any food, easy to cross
+    jungle: { name: 'Jungle', speed: 0.75 },  // lots of food, slow going
+    toxic: { name: 'Toxic', speed: 1 },       // hurts, but food is worth double
+  };
+
+  // God powers. Costs apply in game mode; the sandbox is free.
+  Evo.POWERS = {
+    look: { name: 'Look', cost: 0, does: 'Click a creature to inspect it, drag to move around' },
+    rally: { name: 'Rally', cost: 0, does: 'Call your species to a spot. Click the flag to cancel' },
+    food: { name: 'Food', cost: 15, does: 'Drop a meal for whoever gets there first' },
+    grab: { name: 'Grab', cost: 8, does: 'Drag a creature and let go to throw it' },
+    rock: { name: 'Rock', cost: 10, does: 'Block the way for a while' },
+    bolt: { name: 'Lightning', cost: 25, does: 'Hits everyone in the blast, yours too' },
+    plague: { name: 'Plague', cost: 35, does: 'A sickness that spreads by touch' },
+  };
+
+  const A = ['Go', 'Mi', 'Za', 'Ru', 'Ke', 'Bo', 'Ti', 'Va', 'No', 'Lu', 'Dra', 'Shi', 'Pa', 'Oz', 'Fe', 'Gri'];
+  const B = ['rak', 'lo', 'zu', 'mi', 'ven', 'dor', 'ka', 'ri', 'bex', 'na', 'th', 'gus', 'ly', 'mok', 'ra', 'pip'];
+  Evo.makeName = (rng) => A[Math.floor(rng() * A.length)] + B[Math.floor(rng() * B.length)] + (rng() < 0.25 ? B[Math.floor(rng() * B.length)] : '');
+
   Evo.defaults = () => ({
+    terrain: true,      // deserts, jungles, toxic water and nests
+    boss: true,         // the Leviathan visits now and then
+    alliances: true,
+    player: -1,         // species led by a person, -1 in the sandbox
     width: 1200,
     height: 750,
     startEach: 16,

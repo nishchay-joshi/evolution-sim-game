@@ -1,9 +1,9 @@
 // A tiny neural network that is also an online actor-critic RL agent.
-//   actor:  10 inputs -> 8 hidden (tanh) -> 2 outputs (turn, throttle)
+//   actor:  11 inputs -> 8 hidden (tanh) -> 2 outputs (turn, throttle)
 //   critic: a linear guess at future reward from the inputs and hidden layer
 (function (root) {
   const Evo = (root.Evo = root.Evo || {});
-  const I = 10, H = 8, O = 2;
+  const I = 11, H = 8, O = 2;
   const SIGMA = 0.3;    // how much a learner experiments
   const GAMMA = 0.95;   // how much it cares about later reward
   const LAMBDA = 0.8;   // how far back credit for a reward reaches
@@ -26,6 +26,8 @@
       const w2 = new Float32Array(H * O).map(() => rng.gauss() * 0.7);
       return new Brain(w1, w2, 0.002 * Math.exp(rng.gauss() * 0.4));
     }
+
+    static from(data) { return new Brain(Float32Array.from(data.w1), Float32Array.from(data.w2), data.lr); }
 
     child(rng, mutation, useLearned) {
       const copy = (src) => src.map((w) => (rng() < 0.15 ? clamp(w + rng.gauss() * 0.35 * mutation, MAX_W) : w));
@@ -89,7 +91,7 @@
   }
 
   Brain.I = I; Brain.H = H; Brain.O = O;
-  Brain.INPUTS = ['Food closeness', 'Food left/right', 'Food ahead', 'Enemy closeness', 'Enemy left/right', 'Enemy ahead', 'Outranks enemy', 'Energy', 'Health', 'Always on'];
+  Brain.INPUTS = ['Food closeness', 'Food left/right', 'Food ahead', 'Enemy closeness', 'Enemy left/right', 'Enemy ahead', 'Outranks enemy', 'Energy', 'Health', 'Toxic water', 'Always on'];
   Brain.OUTPUTS = ['Turn', 'Speed'];
   Evo.Brain = Brain;
 })(typeof window === 'undefined' ? globalThis : window);

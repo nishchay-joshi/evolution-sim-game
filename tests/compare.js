@@ -5,7 +5,7 @@ const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8];
 
 // 1. One lifetime, no evolution: immortal creatures with random brains. Food eaten early vs late.
 function lifetime(learning, seed) {
-  const w = new Evo.World({ learning, autoWars: false, maxPop: 0, foodRate: 3, crowding: 0 }, seed);
+  const w = new Evo.World({ learning, autoWars: false, maxPop: 0, foodRate: 3, crowding: 0, terrain: false, boss: false }, seed);
   const run = (n) => { const from = w.totals.eaten; for (let i = 0; i < n; i++) { for (const c of w.creatures) { c.age = 0; c.energy = 100; } w.step(); } return w.totals.eaten - from; };
   const early = run(1000); run(3000); return [early, run(1000)];
 }
