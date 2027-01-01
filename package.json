@@ -3,5 +3,5 @@
   "version": "0.1.0",
   "private": true,
   "description": "Five species evolve, learn and go to war in your browser",
-  "scripts": { "test": "node --test tests/", "compare": "node tests/compare.js" }
+  "scripts": { "test": "node --test", "compare": "node tests/compare.js" }
 }

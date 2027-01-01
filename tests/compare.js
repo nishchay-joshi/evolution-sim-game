@@ -20,6 +20,6 @@ for (const learning of [false, true]) {
   console.log(`One lifetime, learning ${learning ? 'on ' : 'off'}: food per 1000 ticks goes from ${avg(r.map((x) => x[0])).toFixed(0)} to ${avg(r.map((x) => x[1])).toFixed(0)}`);
 }
 for (const [name, o] of [['evolution only', { learning: false }], ['evolution + RL', { learning: true }], ['evolution + RL, kids inherit learning', { learning: true, inheritLearned: true }]]) {
-  const r = SEEDS.map((s) => evolve(o, s));
+  const r = SEEDS.slice(0, 5).map((s) => evolve(o, s));
   console.log(`${name}: average population ${avg(r.map((x) => x[0])).toFixed(0)}, starved ${avg(r.map((x) => x[1])).toFixed(0)}`);
 }
