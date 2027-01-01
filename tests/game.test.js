@@ -1,0 +1,49 @@
+const test = require('node:test');
+const assert = require('node:assert');
+for (const f of ['config', 'brain', 'world', 'starters', 'game']) require(`../js/${f}.js`);
+const { World, Game } = Evo;
+const newGame = (o) => new Game(Object.assign({ player: 0, level: 'normal', seed: 1 }, o));
+
+test('mutations cost points, work once, and never go into debt', () => {
+  const g = newGame(); g.me.points = 45;
+  assert.ok(g.buy('venom')); assert.equal(g.me.points, 5);
+  assert.equal(g.buy('venom'), false); assert.equal(g.buy('armor'), false); assert.equal(g.me.points, 5);
+});
+test('strengthening a stat gets pricier and stops at 10', () => {
+  const g = newGame(); g.me.points = 1000;
+  assert.ok(g.boost('forage')); assert.equal(g.world.base[0].forage, 10);
+  assert.equal(g.boostCost(), 20); assert.equal(g.boost('forage'), false);
+});
+test('powers need god energy, which refills', () => {
+  const g = newGame(); g.energy = 20;
+  assert.equal(g.pay('bolt'), false); assert.ok(g.pay('food')); assert.equal(g.energy, 5);
+  for (let i = 0; i < 300; i++) g.step();
+  assert.ok(g.energy > 20);
+});
+test('you lose when your species dies out and win when only it is left', () => {
+  const a = newGame(); a.world.creatures = a.world.creatures.filter((c) => c.species !== 0);
+  const b = newGame(); b.world.creatures = b.world.creatures.filter((c) => c.species === 0);
+  for (let i = 0; i < 10; i++) { a.step(); b.step(); }
+  assert.equal(a.state, 'lost'); assert.equal(b.state, 'won');
+});
+test('every match ends', () => {
+  const g = newGame({ seed: 5 });
+  while (g.state === 'playing' && g.world.tick < 40000) g.step();
+  assert.notEqual(g.state, 'playing');
+});
+test('a nest is captured only by an enemy at war', () => {
+  const w = new World({ autoWars: false, boss: false, alliances: false }, 2), nest = w.nests[1];
+  const siege = (ticks) => { for (let i = 0; i < ticks; i++) { w.creatures = w.creatures.filter((c) => c.species !== 1 || w.dist(nest, c) > 90); for (const c of w.creatures) if (c.species === 0) { c.x = nest.x; c.y = nest.y; c.energy = 100; } w.step(); } };
+  siege(200); assert.equal(nest.owner, 1);
+  w.declareWar(0, 1); siege(200); assert.equal(nest.owner, 0);
+});
+test('allies do not fight, and attacking one is a betrayal', () => {
+  const w = new World({ autoWars: false }, 2);
+  w.declareWar(0, 1); assert.ok(w.ally(0, 1)); assert.equal(w.war(0, 1), undefined);
+  w.declareWar(0, 1); assert.equal(w.allied(0, 1), undefined); assert.ok(w.teams[0].ambush > w.tick);
+});
+test('lightning hurts only what is close, and the Leviathan pays out', () => {
+  const w = new World({ boss: false }, 3), c = w.creatures[0], far = w.creatures.find((o) => w.dist(c, o) > 200), hp = far.hp;
+  w.bolt(c.x, c.y); assert.ok(c.dead || c.hp < w.maxHp(c)); assert.equal(far.hp, hp);
+  w.callBoss(); w.hitBoss(99999, 2); assert.equal(w.boss, null); assert.equal(w.teams[2].points, 60);
+});
