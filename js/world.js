@@ -17,12 +17,14 @@
       this.tick = 0; this.nextId = 1; this.foodScale = 1;
       this.creatures = []; this.food = []; this.rocks = []; this.boss = null; this.nextBoss = 5000;
       this.effects = []; this.events = []; this.feed = []; this.sounds = [];
-      this.teams = SPECIES.map(() => ({ perks: {}, points: 0, rally: null, ambush: 0, kills: 0, births: 0, peak: 0 }));
+      this.teams = SPECIES.map(() => ({ perks: {}, points: 0, rally: null, ambush: 0, kills: 0, lost: 0, births: 0, peak: 0 }));
       this.tension = Array.from({ length: N }, () => new Float32Array(N));
-      this.truce = Array.from({ length: N }, () => new Float64Array(N));
+      this.mood = Array.from({ length: N }, () => new Float32Array(N)); // -100 hate to 100 love
+      this.pacts = [];                       // ceasefires and peace treaties, with an end date
       this.wars = []; this.allies = []; this.calmUntil = 1200; this.iceUntil = 0;
       this.best = Array(N).fill(null);       // most successful parent of each species, for rescues
       this.deadSince = Array(N).fill(-1);
+      this.fallen = [];                      // dead creatures worth remembering
       this.legend = null;                    // deadliest creature so far
       this.totals = { births: 0, starved: 0, killed: 0, old: 0, eaten: 0, poisoned: 0, struck: 0, boss: 0 };
       this.buildTerrain();
@@ -89,7 +91,7 @@
         y: from ? from.y + r.gauss() * spread : r() * this.cfg.height,
         angle: r() * TAU, turn: 0, throttle: 0.5, vx: 0, vy: 0,
         energy: START_ENERGY, hp: trait.maxHp(stats), age: 0,
-        gen: parent ? parent.gen + 1 : 1, reward: 0, eaten: 0, kills: 0, kids: 0, cooldown: 0, hurt: 0,
+        gen: parent ? parent.gen + 1 : 1, reward: 0, eaten: 0, kills: 0, kids: 0, cooldown: 0, hurt: 0, victims: [],
         venom: 0, sick: 0, hadPlague: false, champ: false, small: false, held: false, dead: false,
       };
       // A light record that outlives the creature, so family trees work.
@@ -139,41 +141,70 @@
     }
 
     // ---- wars and alliances ----
+    relation(a, b) { return this.war(a, b) ? 'war' : this.allied(a, b) ? 'ally' : (this.pair(this.pacts, a, b) || { type: 'neutral' }).type; }
+    shift(a, b, by) { this.mood[a][b] = this.mood[b][a] = Math.max(-100, Math.min(100, this.mood[a][b] + by)); }
+    alliesOf(s) { return this.allies.filter((p) => p.a === s || p.b === s).map((p) => (p.a === s ? p.b : p.a)); }
+    enemiesOf(s) { return this.wars.filter((p) => p.a === s || p.b === s).map((p) => (p.a === s ? p.b : p.a)); }
+    clearDeals(a, b) {
+      const keep = (p) => !((p.a === a && p.b === b) || (p.a === b && p.b === a));
+      this.wars = this.wars.filter(keep); this.allies = this.allies.filter(keep); this.pacts = this.pacts.filter(keep);
+      this.tension[a][b] = this.tension[b][a] = 0;
+    }
+
+    // Put two species in a given state. Every change of relations goes through here or declareWar.
+    setRelation(a, b, type) {
+      if (a === b || this.relation(a, b) === type) return false;
+      if (type === 'war') return this.declareWar(a, b);
+      const w = this.war(a, b);
+      this.clearDeals(a, b);
+      if (w) this.calmUntil = this.tick + (this.cfg.player >= 0 ? 500 : 1200); // nobody starts a new war right away
+      if (type === 'ally') this.allies.push({ a, b, start: this.tick });
+      else if (type !== 'neutral') this.pacts.push({ a, b, type, until: this.tick + (type === 'peace' ? 4500 : 1500) });
+      const what = { ally: 'are now allies', peace: 'sign a peace treaty', ceasefire: 'agree to a ceasefire', neutral: 'go their separate ways' }[type];
+      this.log(`${SPECIES[a].name} and ${SPECIES[b].name} ${what}` + (w ? `. ${this.losses(w)}` : ''), a);
+      return true;
+    }
+    losses(w) { return `${SPECIES[w.a].name} lost ${w.dead[0]}, ${SPECIES[w.b].name} lost ${w.dead[1]}`; }
+
     declareWar(a, b, why) {
       if (a === b || this.war(a, b)) return false;
-      const pact = this.allied(a, b);
-      if (pact) { // attacking an ally: a short surprise bonus
-        this.allies = this.allies.filter((p) => p !== pact);
+      const was = this.relation(a, b), A = SPECIES[a].name, B = SPECIES[b].name;
+      const offend = (by) => { for (let s = 0; s < N; s++) if (s !== a && s !== b) this.shift(a, s, by); };
+      this.clearDeals(a, b);
+      if (was === 'ally') { // a short surprise bonus, but nobody forgets
         this.teams[a].ambush = this.tick + 400;
-        this.log(`${SPECIES[a].name} betray ${SPECIES[b].name}!`, a);
-        this.shout(`${SPECIES[a].name} betrayed ${SPECIES[b].name}`, a);
-      } else this.log(`${SPECIES[a].name} and ${SPECIES[b].name} go to war${why ? ' ' + why : ''}`, a);
+        this.shift(a, b, -90); offend(-25);
+        this.log(`${A} betray ${B}!`, a); this.shout(`${A} betrayed ${B}`, a);
+      } else if (was !== 'neutral') {
+        this.shift(a, b, -50); offend(-12);
+        this.log(`${A} break their ${was === 'peace' ? 'peace treaty' : 'ceasefire'} with ${B}`, a); this.shout(`${A} broke a promise to ${B}`, a);
+      } else { this.shift(a, b, -35); this.log(`${A} and ${B} go to war${why ? ' ' + why : ''}`, a); }
       this.wars.push({ a, b, start: this.tick, until: this.tick + 900 + this.rng() * 900, dead: [0, 0] });
       this.sound('war');
       // Friends of the one being attacked may join in.
-      for (const p of this.allies.slice()) {
-        const friend = p.a === b ? p.b : p.b === b ? p.a : -1;
-        if (friend >= 0 && friend !== a && friend !== this.cfg.player && !this.allied(friend, a) && !this.war(friend, a) && this.rng() < 0.6) this.declareWar(friend, a, `to help ${SPECIES[b].name}`);
+      for (const friend of this.alliesOf(b)) if (friend !== a && friend !== this.cfg.player && !this.allied(friend, a) && !this.war(friend, a) && this.mood[friend][b] > 0) this.declareWar(friend, a, `to help ${B}`);
+      return true;
+    }
+
+    // Would b say yes if a asked? The same situation always gets the same answer, with a reason.
+    answer(a, b, type) {
+      const mood = this.mood[a][b], w = this.war(a, b), mine = this.count(a), theirs = this.count(b);
+      const no = (why) => ({ yes: false, why }), yes = { yes: true, why: '' };
+      if (this.finalWar) return no('this is the final war');
+      if (type === 'ceasefire') {
+        if (!w) return no('you are not at war');
+        const [lost, killed] = w.a === b ? w.dead : [w.dead[1], w.dead[0]];
+        return lost > killed || this.tick - w.start > 700 || theirs < mine * 0.7 ? yes : no('they are not losing this war');
       }
-      return true;
-    }
-
-    makePeace(w, why) {
-      this.wars = this.wars.filter((o) => o !== w);
-      this.calmUntil = this.tick + (this.cfg.player >= 0 ? 500 : 1200); // nobody starts a new war right away
-      this.tension[w.a][w.b] = this.tension[w.b][w.a] = 0;
-      this.truce[w.a][w.b] = this.truce[w.b][w.a] = this.tick + (this.cfg.player >= 0 ? 1500 : 4000);
-      this.log(`${why || 'Peace'}: ${SPECIES[w.a].name} lost ${w.dead[0]}, ${SPECIES[w.b].name} lost ${w.dead[1]}`, w.a);
-    }
-
-    ally(a, b) {
-      if (a === b || this.allied(a, b)) return false;
-      const w = this.war(a, b);
-      if (w) this.makePeace(w);
-      this.allies.push({ a, b, start: this.tick });
-      this.tension[a][b] = this.tension[b][a] = 0;
-      this.log(`${SPECIES[a].name} and ${SPECIES[b].name} are now allies`, a);
-      return true;
+      if (type === 'peace') {
+        if (theirs < mine * 0.5) return yes; // outnumbered
+        return mood >= -20 ? yes : no('they are still angry with you');
+      }
+      if (w) return no('you are at war');
+      if (this.alliesOf(a).length >= 2) return no('you already have two allies');
+      if (this.alliesOf(b).length >= 2) return no('they already have two allies');
+      if (this.alliesOf(a).some((s) => this.war(s, b)) || this.alliesOf(b).some((s) => this.war(s, a))) return no('your friends are at war with theirs');
+      return mood >= (this.shareEnemy(a, b) ? 5 : 35) ? yes : no('they do not trust you enough');
     }
 
     shareEnemy(a, b) { return SPECIES.some((_, s) => s !== a && s !== b && this.war(a, s) && this.war(b, s)); }
@@ -181,29 +212,50 @@
     updateWars() {
       const n = SPECIES.map((_, s) => this.count(s));
       for (const w of this.wars.slice()) {
-        if (!n[w.a] || !n[w.b]) this.makePeace(w, `${SPECIES[n[w.a] ? w.b : w.a].name} wiped out`);
-        else if (this.tick > w.until && !this.finalWar) this.makePeace(w);
+        if (!n[w.a] || !n[w.b]) { this.clearDeals(w.a, w.b); this.log(`${SPECIES[n[w.a] ? w.b : w.a].name} wiped out. ${this.losses(w)}`, w.a); }
+        else if (this.tick > w.until && !this.finalWar) this.setRelation(w.a, w.b, 'ceasefire'); // both sides are tired
       }
       this.allies = this.allies.filter((p) => n[p.a] && n[p.b]);
+      this.pacts = this.pacts.filter((p) => n[p.a] && n[p.b]);
+      for (const p of this.pacts.slice()) if (this.tick > p.until) {
+        this.clearDeals(p.a, p.b);
+        if (p.type === 'ceasefire' && this.cfg.autoWars && this.mood[p.a][p.b] < -50) this.declareWar(p.a, p.b, 'again, the ceasefire is over');
+        else this.log(`The ${p.type === 'peace' ? 'peace treaty' : 'ceasefire'} between ${SPECIES[p.a].name} and ${SPECIES[p.b].name} runs out`, p.a);
+      }
       const most = this.cfg.player >= 0 ? 3 : 2;
       for (let a = 0; a < N; a++) for (let b = a + 1; b < N; b++) {
         this.tension[a][b] = Math.max(0, this.tension[a][b] - 1.2);
-        if (this.cfg.autoWars && this.tick > this.calmUntil && this.tension[a][b] > 100 && this.tick > this.truce[a][b] && this.wars.length < most && !this.allied(a, b) && n[a] > 5 && n[b] > 5) this.declareWar(a, b, 'over food');
+        if (this.cfg.autoWars && this.tick > this.calmUntil && this.tension[a][b] > 100 && this.wars.length < most && this.relation(a, b) === 'neutral' && n[a] > 5 && n[b] > 5) this.declareWar(a, b, 'over food');
       }
-      if (this.cfg.alliances && !this.finalWar && this.tick % 100 === 0) this.diplomacy(n);
+      if (!this.finalWar && this.tick % 100 === 0) this.diplomacy(n);
     }
 
+    // Feelings drift, and species led by the computer make deals with each other.
     diplomacy(n) {
-      const you = this.cfg.player, r = this.rng;
-      for (const p of this.allies.slice()) if (this.tick - p.start > 1500 && r() < 0.03) {
-        let [x, y] = n[p.a] >= n[p.b] ? [p.a, p.b] : [p.b, p.a]; // the stronger one turns on the weaker
-        if (x === you) [x, y] = [y, x];
-        this.declareWar(x, y);
-      }
+      const you = this.cfg.player, r = this.rng, DRIFT = { war: 0, ceasefire: 3, neutral: 0.5, peace: 1.5, ally: 1 };
       for (let a = 0; a < N; a++) for (let b = a + 1; b < N; b++) {
-        if (a === you || b === you || !n[a] || !n[b] || this.allies.length >= 2 || this.war(a, b) || this.allied(a, b)) continue;
-        if (this.shareEnemy(a, b) ? r() < 0.15 : r() < 0.004) this.ally(a, b);
+        if (!n[a] || !n[b]) continue;
+        const now = this.relation(a, b), mood = this.mood[a][b];
+        this.shift(a, b, now === 'neutral' && mood > 0 ? -0.3 : DRIFT[now]); // without contact, good feelings fade
+        if (this.shareEnemy(a, b)) this.shift(a, b, 2.5);
+        if (!this.cfg.alliances) continue;
+        if (now === 'ally') { // the stronger one may turn on a weaker friend it isn't fond of
+          const [x, y] = n[a] >= n[b] ? [a, b] : [b, a];
+          if (x !== you && this.tick - this.allied(a, b).start > 1500 && mood < 70 && r() < (n[x] > n[y] * 1.6 ? 0.06 : 0.015)) this.declareWar(x, y);
+          continue;
+        }
+        if (a === you || b === you) continue;
+        const [x, y] = r() < 0.5 ? [a, b] : [b, a];
+        if (now === 'war') { if (r() < 0.08 && n[x] < n[y] && this.answer(x, y, 'ceasefire').yes) this.setRelation(x, y, 'ceasefire'); }
+        else if (this.allies.length < 2 && r() < 0.15 && this.answer(x, y, 'ally').yes) this.setRelation(x, y, 'ally');
+        else if (now !== 'peace' && r() < (now === 'ceasefire' ? 0.08 : 0.01) && this.answer(x, y, 'peace').yes) this.setRelation(x, y, 'peace');
       }
+    }
+
+    // Everyone alive plus the remembered dead, best first.
+    ranking(sort, species) {
+      const score = { kills: (c) => c.kills * 1000 + c.kids, kids: (c) => c.kids * 1000 + c.kills, age: (c) => c.age }[sort];
+      return this.creatures.concat(this.fallen).filter((c) => species < 0 || c.species === species).sort((a, b) => score(b) - score(a));
     }
 
     // Two species feeding in the same spot build up tension.
@@ -211,7 +263,7 @@
       for (const o of this.creatures) {
         if (o.species === c.species || Math.abs(o.x - c.x) > 45 || Math.abs(o.y - c.y) > 45) continue;
         const a = Math.min(o.species, c.species), b = Math.max(o.species, c.species);
-        if (!this.war(a, b) && !this.allied(a, b)) this.tension[a][b] = Math.min(120, this.tension[a][b] + 1.5);
+        if (this.relation(a, b) === 'neutral') { this.tension[a][b] = Math.min(120, this.tension[a][b] + 1.5); this.shift(a, b, -0.15); }
       }
     }
 
@@ -221,12 +273,12 @@
         const here = Array(N).fill(0);
         for (const c of this.creatures) if (!c.dead && this.dist(nest, c) < NEST_RADIUS) {
           here[c.species]++;
-          if (c.species === nest.owner) c.hp = Math.min(this.maxHp(c), c.hp + 3);
+          if (c.species === nest.owner || (nest.owner >= 0 && this.allied(c.species, nest.owner))) c.hp = Math.min(this.maxHp(c), c.hp + 3);
         }
         if (nest.owner >= 0 && !this.count(nest.owner)) { nest.owner = -1; nest.progress = 0; }
         let top = -1;
         for (let s = 0; s < N; s++) if (s !== nest.owner && here[s] && (nest.owner < 0 || this.war(s, nest.owner)) && (top < 0 || here[s] > here[top])) top = s;
-        const defenders = nest.owner >= 0 ? here[nest.owner] : 0;
+        const defenders = nest.owner >= 0 ? here.reduce((n, k, s) => n + (s === nest.owner || this.allied(s, nest.owner) ? k : 0), 0) : 0;
         if (top >= 0 && here[top] > defenders) {
           if (nest.by !== top) { nest.by = top; nest.progress = 0; }
           nest.progress += 4 + 3 * (here[top] - defenders);
@@ -422,7 +474,7 @@
         if (c.sick % 20 === 0) for (const o of this.near(c.x, c.y, 24)) if (rng() < 0.3) this.makeSick(o);
       }
       const full = this.maxHp(c);
-      if (pain) { c.hp -= pain; c.reward -= pain / 20; if (c.hp <= 0) return this.die(c, 'poisoned'); }
+      if (pain) { c.hp -= pain; c.reward -= pain / 20; if (c.hp <= 0) return c.venom && !c.venomBy.dead ? this.kill(c.venomBy, c) : this.die(c, 'poisoned'); }
       else if (c.hp < full && c.energy > 40) c.hp = Math.min(full, c.hp + 0.05);
 
       // eat
@@ -466,7 +518,7 @@
         if (mine.perks.pack) hit *= 1 + Math.min(0.5, 0.1 * (this.near(c.x, c.y, 70).filter((m) => m.species === c.species).length - 1));
         if (mine.ambush > this.tick) hit *= 1.5;
         if (his.armor) hit *= 0.7;
-        if (mine.perks.venom) o.venom = 120;
+        if (mine.perks.venom) { o.venom = 120; o.venomBy = c; }
         o.hp -= hit; o.hurt = 10; o.reward -= hit / 20;
         c.cooldown = 18;
         this.effect('bite', o.x, o.y);
@@ -481,6 +533,10 @@
       const loot = Math.min(MAX_ENERGY - c.energy, 40 + Math.max(0, o.energy) / 2);
       c.energy += loot; c.reward += loot / 20;
       c.kills++; c.rec.kills++; team.kills++; team.points += o.champ ? 10 : 3;
+      c.victims.push({ name: o.name, species: o.species });
+      o.killer = { name: c.name, species: c.species };
+      this.teams[o.species].lost++;
+      this.shift(c.species, o.species, -1.5);
       if (team.perks.frenzy) c.hp = this.maxHp(c);
       const w = this.war(c.species, o.species);
       if (w) w.dead[w.a === o.species ? 0 : 1]++;
@@ -497,6 +553,10 @@
     die(c, how) {
       if (c.dead) return;
       c.dead = true; c.how = how; c.rec.alive = false; this.totals[how]++;
+      if (c.kills || c.kids) {
+        this.fallen.push(c);
+        if (this.fallen.length > 160) this.fallen = this.fallen.sort((a, b) => b.kills * 3 + b.kids - a.kills * 3 - a.kids).slice(0, 100);
+      }
       const violent = how !== 'starved' && how !== 'old';
       this.effect('boom', c.x, c.y, { life: violent ? 34 : 18, color: SPECIES[c.species].color, big: c.champ, quiet: !violent });
       if (violent) this.sound('die');

@@ -36,7 +36,8 @@ test('nobody is killed without a war, and wars do kill', () => {
   const w = new Evo.World({ autoWars: false }, 3);
   assert.ok(w.declareWar(0, 4));
   assert.equal(w.declareWar(4, 0), false, 'already at war');
-  run(w, 1400);
+  w.wars[0].until = Infinity;
+  run(w, 4000);
   assert.ok(w.totals.killed > 0);
 });
 

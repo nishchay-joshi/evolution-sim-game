@@ -31,6 +31,7 @@
     food: () => tune([660, 880], 0.07, 'sine', 0.14),
     rock: () => noise(240, 0.25, 0.7),
     plague: () => tone('sawtooth', 180, 70, 0.5, 0.12),
+    offer: () => tune([587, 494], 0.14, 'sine', 0.18),
     buy: () => tune([523, 784, 1047], 0.07, 'square', 0.06),
     extinct: () => tune([330, 262, 196], 0.2, 'triangle', 0.18),
     throw: () => tone('sine', 300, 900, 0.18, 0.15),

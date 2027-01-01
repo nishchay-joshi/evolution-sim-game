@@ -38,6 +38,15 @@
     toxic: { name: 'Toxic', speed: 1 },       // hurts, but food is worth double
   };
 
+  // How two species can stand with each other, from worst to best.
+  Evo.RELATIONS = {
+    war: { name: 'War', does: 'Creatures bite, nests can be captured' },
+    ceasefire: { name: 'Ceasefire', does: 'No fighting for a while. If they still hate each other when it ends, war resumes' },
+    neutral: { name: 'Neutral', does: 'No deal. Crowding around the same food can start a war' },
+    peace: { name: 'Peace', does: 'A treaty: no wars over food while it lasts' },
+    ally: { name: 'Allies', does: 'Join wars, share nests, and earn points from trade' },
+  };
+
   // God powers. Costs apply in game mode; the sandbox is free.
   Evo.POWERS = {
     look: { name: 'Look', cost: 0, does: 'Click a creature to inspect it, drag to move around' },
