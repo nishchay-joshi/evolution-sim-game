@@ -1,53 +1,58 @@
 # Evolution sim
 
-Five species compete for food, evolve, learn and go to war. Plain JavaScript, nothing to install.
+Five species fight for food, evolve, learn and go to war. Lead one of them to victory, or watch the world in the sandbox. Plain JavaScript, nothing to install.
 
-**Run it:** open `index.html` in a browser.
+**Play:** open `index.html` in a browser.
+
+## The game
+
+Pick a species and a difficulty. You win if it is the last one standing and lose if it dies out. Food starts running out at tick 9,000, and at 13,000 the final war begins.
+
+- **Points** come from births (1), kills (3), killing a champion (10), capturing a nest (15) and bringing down the Leviathan (60). Holding nests pays a little over time. Spend points on mutations or stronger stats. Rivals do the same.
+- **God powers** run on energy that refills: rally, food, grab and throw, rock, lightning, plague. Keys 1 to 7 pick one, space pauses.
+- **Nests** heal their owner and hatch young. Capture one during a war by outnumbering its defenders.
+- **Zones:** jungles are full of food but slow, deserts are quick but empty, toxic water hurts but its food is worth double.
+- **Alliances** are easier when you share an enemy. Allies can betray you, and you can betray them.
+- **Champions:** five kills earns a crown, more health and a harder bite.
 
 ## The species
 
-Each starts with one strong stat (9) and four average ones (4). All of them are adjustable.
+Each starts with one strong stat (9) and four average ones (4).
 
 | Species | Strong at | What the stat does |
 | --- | --- | --- |
-| Seekers | Food finding | Sees food and enemies from further away |
+| Seekers | Food finding | Sees further and gets more out of each meal |
 | Boulders | Health | Takes more hits |
-| Elders | Lifespan | Lives longer |
+| Elders | Lifespan | Lives longer, burns energy slower, bites harder with age |
 | Darters | Speed | Moves faster, burns more energy |
 | Fangs | Attack | Bites harder |
 
-Every point in every stat costs energy, so maxing everything out is not free.
-
-## Power rating
-
     rating = 10 x (w1 x food finding + w2 x health + w3 x lifespan + w4 x speed + w5 x attack) / (w1 + w2 + w3 + w4 + w5)
 
-You set the weights. A higher rating gives a stronger bite (up to 1.5x), and creatures can sense whether an enemy outranks them.
+You can change the weights in the sandbox. A higher rating gives a stronger bite (up to 1.5x), and creatures can sense whether an enemy outranks them.
 
 ## How they think
 
-Each creature has a small neural network: 10 inputs, 8 hidden neurons, 2 outputs (turn and speed).
+Each creature has a small neural network: 11 inputs, 8 hidden neurons, 2 outputs (turn and speed).
 
 - **Evolution:** kids get a slightly mutated copy of their parent's stats and brain.
 - **RL:** during its life a creature also learns with an online actor-critic. Reward is energy gained, minus energy burned, minus damage taken. The learning rate evolves too.
-- **Kids inherit what parents learned:** off passes on the brain the parent was born with (Darwin), on passes on the trained one (Lamarck).
+- **Inherited learning:** off passes on the brain the parent was born with (Darwin), on passes on the trained one (Lamarck). Game mode has it on.
 
-## Wars
-
-Species that keep feeding in the same spot build up tension until war breaks out. You can also start one or make peace yourself. Creatures only bite during a war. Whether to chase or run is up to their brains.
+Sandbox worlds start with random brains. Game mode starts from trained ones in `js/starters.js`, made by `npm run train`.
 
 ## Does RL help?
 
 `npm run compare` measures it (needs Node, takes a few minutes):
 
-- In one lifetime with random brains, food eaten per 1,000 ticks goes from 768 to 1,322 with RL, and from 673 to 602 without (8 worlds).
-- With full evolution running, the average population is 128 with or without RL, and 136 when kids inherit the learning (5 worlds). That gap is small enough to be luck.
+- In one lifetime with random brains, food eaten per 1,000 ticks goes from 876 to 1,338 with RL, and from 720 to 663 without (8 worlds).
+- With full evolution running, the average population is 147 without RL, 158 with it, and 160 when kids inherit the learning (5 worlds). That gap is small enough that luck could explain it.
 
 ## Code
 
-- `js/config.js`: species, stats, the rating formula, default settings
+- `js/config.js`: species, stats, mutations, powers, default settings
 - `js/brain.js`: neural network and learning
-- `js/world.js`: food, breeding, wars, disasters
-- `js/render.js`: drawing
-- `js/main.js`: controls and game loop
+- `js/world.js`: the simulation: food, breeding, wars, nests, the Leviathan
+- `js/game.js`: game mode: points, rivals, winning and losing
+- `js/render.js`, `js/sound.js`, `js/main.js`: drawing, sound, controls
 - `tests/`: run with `npm test`
