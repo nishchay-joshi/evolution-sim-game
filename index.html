@@ -11,38 +11,77 @@
 <header>
   <h1>Evolution sim</h1>
   <div class="row" role="group" aria-label="Simulation speed">
-    <button id="play" aria-pressed="true">Pause</button>
+    <button id="play">Pause</button>
     <span id="speeds" class="row"></span>
-    <button id="restart">New world</button>
+    <button id="mute" aria-pressed="true">Sound</button>
+    <button id="menu">Menu</button>
   </div>
   <p id="clock"></p>
 </header>
 <main>
   <section id="stage">
-    <div id="tank"><canvas id="world" aria-label="The world. Click a creature to inspect it."></canvas><div id="banner" role="status"></div></div>
+    <div id="tank">
+      <canvas id="world" aria-label="The world"></canvas>
+      <div id="banner" role="status"></div>
+      <div id="feed"></div>
+      <div id="toast" role="status"></div>
+      <div id="zoom"><button id="zoomIn" aria-label="Zoom in">+</button><button id="zoomOut" aria-label="Zoom out">&minus;</button></div>
+    </div>
+    <div id="bar" class="card">
+      <div id="energy" title="God energy, refills over time"><i></i><span></span></div>
+      <div id="powers" class="row" role="group" aria-label="God powers"></div>
+      <p id="powerHint" class="hint"></p>
+    </div>
     <div id="under">
       <div class="card"><h2>Population</h2><canvas id="chart" aria-label="Population of each species over time"></canvas></div>
       <div class="card" id="side"><h2 id="sideTitle">What's happening</h2><div id="inspect" hidden></div><ol id="log"></ol></div>
     </div>
   </section>
-  <aside>
+
+  <aside id="gamePanel" hidden>
+    <section class="card" id="mine"></section>
+    <section class="card"><h2>Mutations</h2><div id="perks"></div></section>
+    <section class="card"><h2>Strengthen a stat</h2><p class="hint" id="boostHint"></p><div id="boosts"></div></section>
+    <section class="card"><h2>Rivals</h2><div id="rivals"></div></section>
+  </aside>
+
+  <aside id="sandPanel">
     <section class="card"><h2>Species</h2><p class="hint">Pick one to change its stats. Living creatures change too, and then keep evolving from there.</p><div id="species"></div></section>
     <section class="card"><h2>Power rating formula</h2><p class="hint">How much each stat counts. A higher rating bites harder, and creatures can sense if an enemy outranks them.</p><div id="weights"></div><p id="formula"></p></section>
     <section class="card"><h2>Wars</h2><div id="wars"></div>
       <div class="row"><select id="warA" aria-label="First side"></select><span>vs</span><select id="warB" aria-label="Second side"></select><button id="declare" class="hot">Start war</button></div>
-      <label class="check"><input type="checkbox" id="autoWars"> Let wars break out over food</label></section>
+      <label class="check"><input type="checkbox" id="autoWars"> Let wars break out over food</label>
+      <label class="check"><input type="checkbox" id="alliances"> Alliances and betrayals</label></section>
     <section class="card"><h2>Brains</h2>
       <label class="check"><input type="checkbox" id="learning"> Learn during life (RL)</label>
       <label class="check"><input type="checkbox" id="inheritLearned"> Kids inherit what parents learned</label></section>
     <section class="card"><h2>World</h2><div id="sliders"></div>
+      <label class="check"><input type="checkbox" id="terrain"> Zones and nests (starts a new world)</label>
+      <label class="check"><input type="checkbox" id="boss"> Leviathan visits</label>
       <label class="check"><input type="checkbox" id="rescue"> Bring extinct species back</label>
-      <div class="row"><button id="ice">Ice age</button><button id="plague">Plague</button><button id="defaults">Reset settings</button></div></section>
+      <div class="row"><button id="ice">Ice age</button><button id="plagueAll">Global plague</button><button id="callBoss">Leviathan</button><button id="restart">New world</button><button id="defaults">Reset settings</button></div></section>
   </aside>
 </main>
+
+<div id="start" class="screen"><div class="sheet">
+  <h2>Choose your species</h2>
+  <p>Lead it, mutate it and use god powers to help it. The last species standing wins.</p>
+  <div id="picks" role="radiogroup" aria-label="Species"></div>
+  <div class="row foot"><div id="levels" class="row" role="group" aria-label="Difficulty"></div><button id="go" class="hot big">Start game</button><button id="sandbox" class="big">Sandbox</button></div>
+  <p id="record" class="hint"></p>
+</div></div>
+<div id="end" class="screen" hidden><div class="sheet">
+  <h2 id="endTitle"></h2><p id="endText"></p><dl id="endFacts"></dl>
+  <div class="row foot"><button id="again" class="hot big">Play again</button><button id="change" class="big">Menu</button></div>
+</div></div>
+
 <script src="js/config.js"></script>
 <script src="js/brain.js"></script>
 <script src="js/world.js"></script>
+<script src="js/starters.js"></script>
+<script src="js/game.js"></script>
 <script src="js/render.js"></script>
+<script src="js/sound.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>
