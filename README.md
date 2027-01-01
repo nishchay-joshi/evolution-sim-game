@@ -4,6 +4,8 @@ Five species fight for food, evolve, learn and go to war. Lead one of them to vi
 
 **Play:** open `index.html` in a browser.
 
+New here? Press **Tutorial** in the menu. It takes a couple of minutes, and you can replay it whenever you like.
+
 ## The game
 
 Pick a species and a difficulty. You win if it is the last one standing and lose if it dies out. Food starts running out at tick 9,000, and at 13,000 the final war begins.
@@ -54,5 +56,6 @@ Sandbox worlds start with random brains. Game mode starts from trained ones in `
 - `js/brain.js`: neural network and learning
 - `js/world.js`: the simulation: food, breeding, wars, nests, the Leviathan
 - `js/game.js`: game mode: points, rivals, winning and losing
+- `js/tutorial.js`: the steps of the tutorial
 - `js/render.js`, `js/sound.js`, `js/main.js`: drawing, sound, controls
 - `tests/`: run with `npm test`

@@ -1,12 +1,16 @@
 // Screens, controls and the game loop.
 (function () {
-  const { STATS, SPECIES, PERKS, POWERS, World, Game, sound } = Evo;
+  const { STATS, SPECIES, PERKS, POWERS, World, Game, Tutorial, sound } = Evo;
   const $ = (id) => document.getElementById(id);
   const KEY = 'evolution-sim';
   const WORLD_SLIDERS = [
     ['foodRate', 'Food', 0.1, 2, 0.1], ['mutation', 'Mutation', 0, 3, 0.1], ['crowding', 'Crowding', 0, 3, 0.1], ['maxPop', 'Max creatures', 50, 400, 10],
   ];
   const CHECKS = ['autoWars', 'alliances', 'learning', 'inheritLearned', 'terrain', 'boss', 'rescue'];
+  const TABS = {
+    game: [['perks', 'Mutate'], ['stats', 'Stats'], ['rivals', 'Rivals'], ['activity', 'Activity']],
+    sandbox: [['species', 'Species'], ['rules', 'Rules'], ['war', 'Wars'], ['world', 'World'], ['activity', 'Activity']],
+  };
   const RANGE = { food: 30, rock: 24, bolt: 48, plague: 70, grab: 26 };
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -17,22 +21,38 @@
   let bases = saved.bases || SPECIES.map((s) => Object.assign({}, s.base));
   const wins = saved.wins || {};
   let pick = saved.pick || 0, level = Game.LEVELS[saved.level] ? saved.level : 'easy';
+  let taught = !!saved.taught; // has finished the tutorial once
   sound.on = saved.sound !== false;
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ cfg, bases, wins, pick, level, sound: sound.on })); } catch (e) { /* fine */ } };
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ cfg, bases, wins, pick, level, taught, sound: sound.on })); } catch (e) { /* fine */ } };
 
-  let world, game = null, history = [], picked = null, follow = false, open = 0, playing = true, speed = 1, tool = 'look';
+  let world, game = null, lesson = null, tab = '', history = [], picked = null, follow = false, open = 0, playing = true, speed = 1, tool = 'look';
   let shake = 0, slowUntil = 0, cursor = null, held = null, drag = null;
   const cam = { x: 600, y: 375, z: 1 };
+
+  // ---- tabs, so everything fits on one screen ----
+  const drawIcons = () => document.querySelectorAll('canvas[data-icon]').forEach((c) => Evo.drawIcon(c, Number(c.dataset.icon)));
+  function showTab(id) {
+    tab = id;
+    document.querySelectorAll('[data-page]').forEach((p) => { p.hidden = p.dataset.page !== id; });
+    document.querySelectorAll('#tabs button').forEach((b) => b.setAttribute('aria-selected', b.dataset.tab === id));
+    drawIcons();
+    Evo.drawChart($('chart'), history);
+  }
+  $('tabs').onclick = (e) => { const b = e.target.closest('button'); if (b) { showTab(b.dataset.tab); refresh(); } };
+  addEventListener('resize', drawIcons);
 
   // ---- starting and ending ----
   function reset() {
     history = []; picked = null; follow = false; held = null; drag = null; shake = 0; slowUntil = 0; lastLog = '';
     cam.z = 1; aimCamera(600, 375); setTool('look'); setPlaying(true);
-    $('gamePanel').hidden = !game; $('sandPanel').hidden = !!game; $('energy').hidden = !game;
-    $('end').hidden = true;
+    $('mine').hidden = $('energy').hidden = !game;
+    $('end').hidden = true; $('coach').hidden = !lesson;
+    const list = game ? TABS.game : TABS.sandbox;
+    $('tabs').innerHTML = list.map(([k, n]) => `<button role="tab" data-tab="${k}">${n}</button>`).join('');
+    showTab(list[0][0]);
   }
   function newSandbox() {
-    game = null;
+    game = null; lesson = null;
     world = new World(cfg, Date.now());
     cfg = world.cfg; // share one object, so sliders act on the running world
     bases.forEach((b, s) => STATS.forEach(({ key }) => { if (b[key] !== world.base[s][key]) world.setBase(s, key, b[key]); }));
@@ -41,12 +61,15 @@
     world.log('A new world: everyone starts with a random brain');
     reset(); buildSettings(); buildSpecies();
   }
-  function newGame() {
+  function newTutorial() { newGame(true); }
+  function newGame(tutorial) {
+    tutorial = tutorial === true; // also called by click handlers, which pass an event
     sound.wake(); save();
-    game = new Game({ player: pick, level, seed: Date.now() });
+    game = new Game({ player: pick, level: tutorial ? 'easy' : level, seed: Date.now(), tutorial });
     world = game.world;
+    lesson = tutorial ? new Tutorial(game, { tab: () => tab, picked: () => picked }) : null;
     $('start').hidden = true;
-    speed = 1; showSpeeds(); reset(); setTool('rally'); buildGame(); refresh();
+    speed = 1; showSpeeds(); reset(); $('end').hidden = true; setTool(tutorial ? 'look' : 'rally'); buildGame(); refresh();
   }
   function endGame() {
     const won = game.state === 'won', you = SPECIES[pick].name, t = game.me, l = world.legend;
@@ -57,18 +80,25 @@
     $('endFacts').innerHTML = facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
     $('end').hidden = false; $('again').focus();
   }
-  function showMenu() { $('end').hidden = true; $('start').hidden = false; buildMenu(); $('go').focus(); }
+  function showMenu() { $('end').hidden = true; $('start').hidden = false; buildMenu(); ($('resume').hidden ? $('go') : $('resume')).focus(); }
 
   function buildMenu() {
-    $('picks').innerHTML = SPECIES.map((s, i) => `<button role="radio" aria-checked="${i === pick}" data-i="${i}"><canvas></canvas>${s.name}<small>Best at ${STATS.find((t) => s.base[t.key] === 9).name.toLowerCase()}</small></button>`).join('');
-    $('picks').querySelectorAll('canvas').forEach((c, i) => Evo.drawIcon(c, i));
+    $('picks').innerHTML = SPECIES.map((s, i) => `<button role="radio" aria-checked="${i === pick}" data-i="${i}"><canvas data-icon="${i}"></canvas>${s.name}<small>Best at ${STATS.find((t) => s.base[t.key] === 9).name.toLowerCase()}</small></button>`).join('');
+    drawIcons();
     $('levels').innerHTML = Object.entries(Game.LEVELS).map(([k, l]) => `<button data-k="${k}" aria-pressed="${k === level}">${l.name}</button>`).join('');
     const won = Object.entries(wins).map(([k, n]) => `${n} on ${Game.LEVELS[k].name}`).join(', ');
+    const live = !!game && game.state === 'playing'; // a match is waiting behind the menu
+    $('resume').hidden = !live; $('resume').textContent = lesson ? 'Resume tutorial' : 'Resume';
+    $('go').textContent = live && !lesson ? 'New game' : 'Start game';
+    $('go').classList.toggle('hot', !live && taught); $('learn').classList.toggle('hot', !live && !taught);
+    $('learn').textContent = taught ? 'Replay tutorial' : 'Tutorial';
     $('record').textContent = won ? `Wins so far: ${won}` : '';
   }
   $('picks').onclick = (e) => { const b = e.target.closest('button'); if (b) { pick = Number(b.dataset.i); buildMenu(); $('picks').children[pick].focus(); } };
   $('levels').onclick = (e) => { const b = e.target.closest('button'); if (b) { level = b.dataset.k; buildMenu(); } };
   $('go').onclick = $('again').onclick = newGame;
+  $('learn').onclick = newTutorial;
+  $('resume').onclick = () => { $('start').hidden = true; drawIcons(); };
   $('change').onclick = $('menu').onclick = showMenu;
   $('sandbox').onclick = () => { sound.wake(); save(); $('start').hidden = true; if (game) newSandbox(); };
 
@@ -82,9 +112,9 @@
   });
   function buildSpecies() {
     $('species').innerHTML = SPECIES.map((s, i) => `
-      <button class="kind" data-i="${i}" aria-expanded="${i === open}"><canvas></canvas><span>${s.name}</span><small></small><b title="Power rating"></b></button>
+      <button class="kind" data-i="${i}" aria-expanded="${i === open}"><canvas data-icon="${i}"></canvas><span>${s.name}</span><small></small><b title="Power rating"></b></button>
       ${i === open ? `<div class="stats">${STATS.map((t) => slide(`stat-${t.key}`, t.name, 1, 10, 0.5, bases[i][t.key], s.color, `Higher ${t.name.toLowerCase()}: ${t.does}`)).join('')}<p class="now"></p></div>` : ''}`).join('');
-    document.querySelectorAll('.kind canvas').forEach((c, i) => Evo.drawIcon(c, i));
+    drawIcons();
     refresh();
   }
   $('species').addEventListener('click', (e) => { const b = e.target.closest('.kind'); if (!b) return; const i = Number(b.dataset.i); open = open === i ? -1 : i; buildSpecies(); });
@@ -109,13 +139,11 @@
 
   // ---- game panel ----
   function buildGame() {
-    $('mine').innerHTML = `<canvas></canvas><h2>${SPECIES[pick].name}</h2><p class="facts"></p><p class="points"></p><p class="hint">Births earn 1 point, kills 3, nests 15, the Leviathan 60.</p>`;
-    $('mine').querySelectorAll('.points, .hint').forEach((p) => { p.style.gridColumn = '1 / -1'; });
-    Evo.drawIcon($('mine').querySelector('canvas'), pick);
+    $('mine').innerHTML = `<canvas data-icon="${pick}"></canvas><h2>${SPECIES[pick].name}</h2><p class="points" title="Births earn 1 point, kills 3, nests 15, the Leviathan 60"></p><p class="facts"></p>`;
     $('perks').innerHTML = Object.entries(PERKS).map(([k, p]) => `<button data-k="${k}">${p.name}<small>${p.cost}</small><span>${p.does}</span></button>`).join('');
     $('boosts').innerHTML = STATS.map((t) => `<button data-k="${t.key}" title="${t.does}"></button>`).join('');
-    $('rivals').innerHTML = SPECIES.map((s, i) => (i === pick ? '' : `<div class="rival" data-i="${i}"><canvas></canvas><div><b>${s.name}</b><small></small></div><button data-do="ally">Ally</button><button data-do="war">War</button></div>`)).join('');
-    $('rivals').querySelectorAll('.rival').forEach((r) => Evo.drawIcon(r.querySelector('canvas'), Number(r.dataset.i)));
+    $('rivals').innerHTML = SPECIES.map((s, i) => (i === pick ? '' : `<div class="rival" data-i="${i}"><canvas data-icon="${i}"></canvas><div><b>${s.name}</b><small></small></div><button data-do="ally">Ally</button><button data-do="war">War</button></div>`)).join('');
+    drawIcons();
   }
   $('perks').onclick = (e) => { const b = e.target.closest('button'); if (b && game.buy(b.dataset.k)) { toast(`${PERKS[b.dataset.k].name} evolved`); refresh(); } };
   $('boosts').onclick = (e) => { const b = e.target.closest('button'); if (b && game.boost(b.dataset.k)) refresh(); };
@@ -199,7 +227,7 @@
     if (held) { held.c.x = p.x; held.c.y = p.y; world.wrap(held.c); held.path.push({ x: p.x, y: p.y, t: performance.now() }); if (held.path.length > 6) held.path.shift(); }
   });
   const letGo = () => {
-    if (drag && !drag.moved && cursor) { picked = nearest(cursor, 30 / cam.z + 8); follow = false; $('inspect').innerHTML = ''; refresh(); }
+    if (drag && !drag.moved && cursor) { picked = nearest(cursor, 30 / cam.z + 8); follow = false; $('inspect').innerHTML = ''; if (picked) showTab('activity'); refresh(); }
     if (held) {
       const a = held.path[0], b = held.path[held.path.length - 1], ms = Math.max(16, performance.now() - a.t), k = 16 / ms;
       const cap = (v) => Math.max(-22, Math.min(22, v));
@@ -216,8 +244,13 @@
   function setPlaying(on) { playing = on; $('play').textContent = on ? 'Pause' : 'Play'; }
   $('play').onclick = () => setPlaying(!playing);
   const showSpeeds = () => { $('speeds').innerHTML = [1, 2, 4, 16].map((n) => `<button data-n="${n}" aria-pressed="${n === speed}">${n}x</button>`).join(''); };
-  $('speeds').onclick = (e) => { const n = Number(e.target.dataset.n); if (n) { speed = n; showSpeeds(); } };
-  const showMute = () => { $('mute').textContent = sound.on ? 'Sound on' : 'Sound off'; $('mute').setAttribute('aria-pressed', sound.on); };
+  $('speeds').onclick = (e) => {
+    const n = Number(e.target.dataset.n); if (!n) return;
+    // On small screens only the current speed shows, so pressing it moves to the next.
+    speed = n === speed && matchMedia('(max-width: 1000px)').matches ? { 1: 2, 2: 4, 4: 16, 16: 1 }[n] : n;
+    showSpeeds();
+  };
+  const showMute = () => { $('mute').textContent = sound.on ? 'Sound' : 'Muted'; $('mute').setAttribute('aria-pressed', sound.on); };
   $('mute').onclick = () => { sound.on = !sound.on; sound.wake(); showMute(); save(); };
   addEventListener('keydown', (e) => {
     if (/INPUT|SELECT/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey || !$('start').hidden || !$('end').hidden) return;
@@ -247,15 +280,15 @@
   }
   function refresh() {
     if (game) refreshGame(); else refreshSandbox();
-    $('clock').textContent = `Tick ${at(world.tick)}, ${world.creatures.length} alive, generation ${world.creatures.reduce((m, c) => Math.max(m, c.gen), 0)}`
-      + (game && game.finalIn ? `, final war in ${at(game.finalIn)}` : '');
+    const left = game ? Math.ceil(game.finalIn / 60) : 0;
+    $('clock').textContent = lesson ? 'Practice world' : game ? (left ? `Final war in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : 'Final war')
+      : `Tick ${at(world.tick)}, ${world.creatures.length} alive, generation ${world.creatures.reduce((m, c) => Math.max(m, c.gen), 0)}`;
     const ours = (x) => !game || x.a === pick || x.b === pick; // in a match, only show what involves you
     const vs = (x) => `${SPECIES[x.a].name} vs ${SPECIES[x.b].name}`;
     put('banner', (world.finalWar ? '<span>Final war: everyone against everyone</span>' : world.wars.filter(ours).map((x) => `<span>War: ${vs(x)}</span>`).join(''))
       + world.allies.filter(ours).map((x) => `<span class="pact">Allies: ${SPECIES[x.a].name} and ${SPECIES[x.b].name}</span>`).join('') + (world.tick < world.iceUntil ? '<span class="ice">Ice age</span>' : ''));
-    put('feed', world.feed.filter((f) => world.tick - f.tick < 420).slice(-4).map((f) => `<span style="color:${f.species === undefined ? '#fff' : SPECIES[f.species].color}">${f.text}</span>`).join(''));
-    $('inspect').hidden = !picked; $('log').hidden = !!picked;
-    $('sideTitle').textContent = picked ? world.title(picked) : "What's happening";
+    put('feed', lesson ? '' : world.feed.filter((f) => world.tick - f.tick < 420).slice(-4).map((f) => `<span style="color:${f.species === undefined ? '#fff' : SPECIES[f.species].color}">${f.text}</span>`).join(''));
+    $('inspect').hidden = !picked; $('general').hidden = !!picked;
     if (picked) inspect(picked);
     else {
       const log = world.events.slice().reverse().map((e) => `<li><time>${at(e.tick)}</time>${e.text}</li>`).join('');
@@ -265,9 +298,10 @@
 
   function inspect(c) {
     const box = $('inspect');
-    if (!box.firstChild) box.innerHTML = '<div class="row"><button id="follow"></button><button id="back">Back to events</button></div><dl></dl><p class="family"></p><canvas aria-label="What this creature\'s brain is doing right now"></canvas>';
+    if (!box.firstChild) box.innerHTML = '<h2></h2><div class="row"><button id="follow"></button><button id="back">Back to events</button></div><dl></dl><p class="family"></p><canvas aria-label="What this creature\'s brain is doing right now"></canvas>';
+    box.querySelector('h2').textContent = `${world.title(c)} (${SPECIES[c.species].name})`;
     const how = { starved: 'Starved', old: 'Died of old age', killed: 'Killed in war', poisoned: 'Poisoned', struck: 'Struck by lightning', boss: 'Eaten by the Leviathan' };
-    const facts = [['Species', SPECIES[c.species].name], ['Rating', world.rating(c).toFixed(0)], ['Energy', Math.max(0, c.energy).toFixed(0)], ['HP', `${Math.max(0, c.hp).toFixed(0)} / ${world.maxHp(c).toFixed(0)}`],
+    const facts = [['Rating', world.rating(c).toFixed(0)], ['Energy', Math.max(0, c.energy).toFixed(0)], ['HP', `${Math.max(0, c.hp).toFixed(0)} / ${world.maxHp(c).toFixed(0)}`],
       ['Kills', c.kills], ['Kids', c.kids], ['Eaten', c.eaten], ['Age', c.dead ? how[c.how] : `${c.age} / ${Evo.trait.maxAge(c.stats).toFixed(0)}`]].concat(STATS.map((t) => [t.name, c.stats[t.key].toFixed(1)]), [['Generation', c.gen]]);
     box.querySelector('dl').innerHTML = facts.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
     const tag = (r) => `<span class="${r.alive ? '' : 'gone'}">${r.name}${r.kills ? ` (${r.kills} kills)` : ''}</span>`;
@@ -282,6 +316,29 @@
     else if (e.target.id === 'follow') { follow = !follow; if (follow) cam.z = Math.max(cam.z, 2.4); }
     refresh();
   });
+
+  // ---- tutorial card ----
+  function coach() {
+    const s = lesson.step, low = lesson.mark && lesson.mark.y > world.cfg.height / 2;
+    $('coach').classList.toggle('top', !!low); // stay out of the way of what it points at
+    $('coachStep').textContent = `Step ${lesson.at + 1} of ${lesson.steps.length}`;
+    $('coachTitle').textContent = s.title; $('coachText').textContent = s.text;
+    $('coachNext').hidden = !!s.done; $('coachNext').textContent = s.last ? 'Start a real match' : 'Next';
+    $('coachSkip').hidden = !s.done; $('coachReplay').hidden = !s.last; $('coachExit').textContent = s.last ? 'Menu' : 'Exit';
+    const spot = s.target && document.querySelector(s.target());
+    document.querySelectorAll('.spot').forEach((e) => { if (e !== spot) e.classList.remove('spot'); });
+    if (spot) spot.classList.add('spot');
+  }
+  function teach() {
+    if (!lesson) return document.querySelectorAll('.spot').forEach((e) => e.classList.remove('spot'));
+    if (lesson.check()) { sound.play('capture'); toast('Nice!'); }
+    if (lesson.step.last && !taught) { taught = true; save(); }
+    coach();
+  }
+  $('coachNext').onclick = () => { if (lesson.step.last) newGame(); else { lesson.next(); coach(); } };
+  $('coachSkip').onclick = () => { lesson.next(); coach(); };
+  $('coachReplay').onclick = newTutorial;
+  $('coachExit').onclick = () => { if (!lesson.step.last) { taught = true; save(); } newSandbox(); showMenu(); };
 
   // ---- loop: fixed 60 ticks per second times speed, whatever the screen's refresh rate ----
   const SHAKE = { bolt: 16, boss: 14, bossdown: 26, fall: 10, chomp: 7 };
@@ -316,8 +373,8 @@
     shake = shake < 0.5 ? 0 : shake * 0.9;
     if (picked && picked.dead) follow = false;
     if (follow && picked) aimCamera(picked.x, picked.y);
-    Evo.drawWorld(view, world, { cam, shake, picked, player: game ? pick : -1, cursor, range: RANGE[tool] });
-    if (now - lastText > 200) { lastText = now; refresh(); Evo.drawChart($('chart'), history); }
+    Evo.drawWorld(view, world, { cam, shake, picked, player: game ? pick : -1, cursor, range: RANGE[tool], mark: lesson && $('start').hidden ? lesson.mark : null });
+    if (now - lastText > 200) { lastText = now; refresh(); teach(); Evo.drawChart($('chart'), history); }
     requestAnimationFrame(frame);
   }
 

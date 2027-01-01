@@ -4,6 +4,7 @@
   const { SPECIES, trait, Brain } = Evo;
   const DARK = '#06343c';
 
+  const hidden = (canvas) => !canvas.offsetWidth;
   function fit(canvas, w, h) { // match the canvas to its size on screen, then draw in w x h units
     const dpr = root.devicePixelRatio || 1, box = canvas.getBoundingClientRect();
     const pw = Math.round(box.width * dpr), ph = Math.round(box.height * dpr);
@@ -44,6 +45,7 @@
   function blob2(g, x, y, r, col) { if (col) g.fillStyle = col; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
 
   Evo.drawIcon = function (canvas, species) {
+    if (hidden(canvas)) return;
     const { g, w, h } = fit(canvas); g.clearRect(0, 0, w, h); g.translate(w / 2, h / 2); body(g, species, w * 0.26, 0);
   };
 
@@ -106,7 +108,7 @@
     g.fillStyle = DARK; g.fillRect(x - 52, y, 104, 9); g.fillStyle = '#ff7a66'; g.fillRect(x - 50, y + 2, 100 * Math.max(0, b.hp / b.max), 5);
   }
 
-  // view: { cam: {x, y, z}, shake, picked, player, cursor, range }
+  // view: { cam: {x, y, z}, shake, picked, player, cursor, range, mark }
   Evo.drawWorld = function (canvas, world, view) {
     const { width: W, height: H } = world.cfg, { g } = fit(canvas, W, H), { cam, picked } = view;
     if (!world.painted) world.painted = paintTerrain(world);
@@ -158,6 +160,12 @@
       g.fillStyle = SPECIES[s].color; g.beginPath(); g.moveTo(x, y - 38); g.quadraticCurveTo(x + 14, y - 42 + wave, x + 27, y - 34); g.lineTo(x + 27, y - 18); g.quadraticCurveTo(x + 14, y - 26 + wave, x, y - 21); g.fill();
     });
     drawEffects(g, world);
+    if (view.mark) { // tutorial pointer
+      const { x, y, r } = view.mark, b = Math.sin(performance.now() / 180) * 5;
+      g.strokeStyle = '#ffd23f'; g.fillStyle = '#ffd23f'; g.lineWidth = 5; g.beginPath(); g.arc(x, y, r + b, 0, 7); g.stroke();
+      const up = y - r > 70 ? 1 : -1, tip = y - up * (r + 14 + b);
+      g.strokeStyle = DARK; g.lineWidth = 2; g.beginPath(); g.moveTo(x, tip); g.lineTo(x - 15, tip - up * 24); g.lineTo(x - 6, tip - up * 24); g.lineTo(x - 6, tip - up * 44); g.lineTo(x + 6, tip - up * 44); g.lineTo(x + 6, tip - up * 24); g.lineTo(x + 15, tip - up * 24); g.closePath(); g.fill(); g.stroke();
+    }
     if (view.cursor && view.range) { g.strokeStyle = '#fff'; g.lineWidth = 2; g.setLineDash([6, 6]); g.beginPath(); g.arc(view.cursor.x, view.cursor.y, view.range, 0, 7); g.stroke(); g.setLineDash([]); }
   };
 
@@ -187,6 +195,7 @@
 
   // history: [{ tick, n: [5 counts], war }]
   Evo.drawChart = function (canvas, history) {
+    if (hidden(canvas)) return;
     const { g, w, h } = fit(canvas); g.clearRect(0, 0, w, h);
     if (history.length < 2) return;
     const L = 30, B = 22, R = 70, t0 = history[0].tick, t1 = history[history.length - 1].tick;
@@ -212,6 +221,7 @@
   };
 
   Evo.drawBrain = function (canvas, brain) {
+    if (hidden(canvas)) return;
     const { g, w, h } = fit(canvas); g.clearRect(0, 0, w, h); g.font = '13px Nunito, sans-serif'; g.textBaseline = 'middle';
     const col = [130, (130 + w - 60) / 2, w - 60];
     const at = (n, i) => 10 + (i * (h - 20)) / (n - 1), outY = (k) => h * (0.33 + 0.34 * k);
