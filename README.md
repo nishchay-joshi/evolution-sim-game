@@ -14,7 +14,9 @@ Pick a species and a difficulty. You win if it is the last one standing and lose
 - **God powers** run on energy that refills: rally, food, grab and throw, rock, lightning, plague. Keys 1 to 7 pick one, space pauses.
 - **Nests** heal their owner and hatch young. Capture one during a war by outnumbering its defenders.
 - **Zones:** jungles are full of food but slow, deserts are quick but empty, toxic water hurts but its food is worth double.
-- **Alliances** are easier when you share an enemy. Allies can betray you, and you can betray them.
+- **Diplomacy** has five states: war, ceasefire, neutral, peace and allies. Rivals have an opinion of you that gifts improve, and that killing, threats and broken promises ruin. They also send you offers and demands.
+- **Allies** join wars, heal at each other's nests and earn points from trade. They can betray you, and you can betray them.
+- **Stats** ranks every creature by kills, kids or age, with who killed it. Each species has a kill/death ratio.
 - **Champions:** five kills earns a crown, more health and a harder bite.
 
 ## The species

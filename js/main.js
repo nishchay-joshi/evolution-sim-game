@@ -1,6 +1,6 @@
 // Screens, controls and the game loop.
 (function () {
-  const { STATS, SPECIES, PERKS, POWERS, World, Game, Tutorial, sound } = Evo;
+  const { STATS, SPECIES, PERKS, POWERS, World, Game, Tutorial, RELATIONS, sound } = Evo;
   const $ = (id) => document.getElementById(id);
   const KEY = 'evolution-sim';
   const WORLD_SLIDERS = [
@@ -8,8 +8,8 @@
   ];
   const CHECKS = ['autoWars', 'alliances', 'learning', 'inheritLearned', 'terrain', 'boss', 'rescue'];
   const TABS = {
-    game: [['perks', 'Mutate'], ['stats', 'Stats'], ['rivals', 'Rivals'], ['activity', 'Activity']],
-    sandbox: [['species', 'Species'], ['rules', 'Rules'], ['war', 'Wars'], ['world', 'World'], ['activity', 'Activity']],
+    game: [['perks', 'Mutate'], ['stats', 'Boost'], ['rivals', 'Diplomacy'], ['ranking', 'Stats'], ['activity', 'Activity']],
+    sandbox: [['species', 'Species'], ['rules', 'Rules'], ['war', 'Diplomacy'], ['world', 'World'], ['ranking', 'Stats'], ['activity', 'Activity']],
   };
   const RANGE = { food: 30, rock: 24, bolt: 48, plague: 70, grab: 26 };
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -27,6 +27,7 @@
 
   let world, game = null, lesson = null, tab = '', history = [], picked = null, follow = false, open = 0, playing = true, speed = 1, tool = 'look';
   let shake = 0, slowUntil = 0, cursor = null, held = null, drag = null;
+  let rival = 0, duo = [1, 4], rankSort = 'kills'; // what is open in Diplomacy and Stats
   const cam = { x: 600, y: 375, z: 1 };
 
   // ---- tabs, so everything fits on one screen ----
@@ -127,10 +128,49 @@
   onSlide($('weights'), (id, v) => { cfg.weights[id.slice(2)] = v; });
   onSlide($('sliders'), (id, v) => { cfg[id.slice(4)] = v; });
   CHECKS.forEach((k) => $(k).addEventListener('change', (e) => { cfg[k] = e.target.checked; save(); if (k === 'terrain') newSandbox(); }));
-  const options = SPECIES.map((s, i) => `<option value="${i}">${s.name}</option>`).join('');
-  $('warA').innerHTML = $('warB').innerHTML = options; $('warA').value = 4; $('warB').value = 1;
-  $('declare').onclick = () => { world.declareWar(Number($('warA').value), Number($('warB').value), 'on your orders'); refresh(); };
-  $('wars').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { const w = world.war(Number(b.dataset.a), Number(b.dataset.b)); if (w) world.makePeace(w); refresh(); } });
+  // Sandbox diplomacy: a grid of every pair, and a button for each state.
+  $('matrix').onclick = (e) => { const b = e.target.closest('button'); if (b) { duo = [Number(b.dataset.a), Number(b.dataset.b)]; refresh(); } };
+  $('states').innerHTML = Object.entries(RELATIONS).map(([k, r]) => `<button data-k="${k}" title="${r.does}">${r.name}</button>`).join('');
+  $('states').onclick = (e) => { const b = e.target.closest('button'); if (b) { world.setRelation(duo[0], duo[1], b.dataset.k); refresh(); } };
+  function refreshMatrix() {
+    const cell = (a, b) => {
+      if (a === b) return '<span></span>';
+      const r = world.relation(a, b), on = duo.includes(a) && duo.includes(b);
+      return `<button class="state ${r}" data-a="${a}" data-b="${b}" aria-pressed="${on}" aria-label="${SPECIES[a].name} and ${SPECIES[b].name}: ${RELATIONS[r].name}">${RELATIONS[r].name}</button>`;
+    };
+    const icon = (i) => `<canvas data-icon="${i}"></canvas>`;
+    const html = '<span></span>' + SPECIES.map((_, i) => icon(i)).join('') + SPECIES.map((_, a) => icon(a) + SPECIES.map((__, b) => cell(a, b)).join('')).join('');
+    if ($('matrix').dataset.html !== html) { put('matrix', html); drawIcons(); }
+    const [a, b] = duo, r = world.relation(a, b), w = world.war(a, b), pact = world.pair(world.pacts, a, b);
+    $('pairText').textContent = `${SPECIES[a].name} and ${SPECIES[b].name}: ${RELATIONS[r].name.toLowerCase()}, feelings ${Math.round(world.mood[a][b])}.` + (w ? ` ${world.losses(w)}.` : '') + (pact ? ` ${Math.ceil((pact.until - world.tick) / 60)}s left.` : '');
+    for (const x of $('states').children) x.setAttribute('aria-pressed', x.dataset.k === r);
+  }
+
+  // ---- stats: kills and deaths, per species and per creature ----
+  const FATE = { starved: 'Starved', old: 'Old age', killed: 'Killed', poisoned: 'Poisoned', struck: 'Lightning', boss: 'Leviathan' };
+  const fate = (c) => (!c.dead ? 'Alive' : c.killer ? `Killed by ${c.killer.name}` : FATE[c.how]);
+  $('rankWho').innerHTML = '<option value="-1">Everyone</option>' + SPECIES.map((s, i) => `<option value="${i}">${s.name}</option>`).join('');
+  $('rankWho').onchange = () => refresh();
+  const showSort = () => { $('rankSort').innerHTML = [['kills', 'Kills'], ['kids', 'Kids'], ['age', 'Age']].map(([k, n]) => `<button data-k="${k}" aria-pressed="${k === rankSort}">${n}</button>`).join(''); };
+  $('rankSort').onclick = (e) => { const b = e.target.closest('button'); if (b) { rankSort = b.dataset.k; showSort(); refresh(); } };
+  showSort();
+  const openCreature = (e) => {
+    const b = e.target.closest('button'); if (!b || (e.type === 'click' && e.detail)) return; // click is for the keyboard only
+    const c = world.creatures.concat(world.fallen).find((x) => x.id === Number(b.dataset.id)); if (!c) return;
+    e.preventDefault(); picked = c; follow = false; $('inspect').innerHTML = ''; showTab('activity'); refresh();
+  };
+  $('rank').addEventListener('pointerdown', openCreature); // rows move while you aim, so react at once
+  $('rank').addEventListener('click', openCreature);
+  function refreshRanking() {
+    const ratio = (t) => (t.lost ? t.kills / t.lost : t.kills).toFixed(1), dot = (s) => `<i style="background:${SPECIES[s].color}"></i>`;
+    put('teamStats', '<div class="line head"><span>Species</span><span>Kills</span><span>Lost</span><span>K/D</span><span>Born</span></div>'
+      + SPECIES.map((_, i) => i).sort((a, b) => world.teams[b].kills - world.teams[a].kills).map((i) => { const t = world.teams[i]; return `<div class="line"><span>${dot(i)}${SPECIES[i].name}</span><span>${t.kills}</span><span>${t.lost}</span><span>${ratio(t)}</span><span>${t.births}</span></div>`; }).join(''));
+    const room = $('pages').clientHeight - $('teamStats').offsetHeight - $('rankBar').offsetHeight - 64; // show as many rows as fit
+    const list = world.ranking(rankSort, Number($('rankWho').value)).slice(0, Math.max(3, Math.floor(room / 28)));
+    put('rank', '<div class="line head"><span>Creature</span><span>Kills</span><span>Kids</span><span>Age</span><span>Fate</span></div>'
+      + list.map((c) => `<button class="line ${c.dead ? 'gone' : ''}" data-id="${c.id}"><span>${dot(c.species)}${c.champ ? '♛ ' : ''}${c.name}</span><span>${c.kills}</span><span>${c.kids}</span><span>${Math.floor(c.age / 60)}s</span><span>${fate(c)}</span></button>`).join(''));
+  }
+
   $('ice').onclick = () => { world.iceAge(); refresh(); };
   $('plagueAll').onclick = () => { world.plague(); refresh(); };
   $('callBoss').onclick = () => { if (world.boss) toast('It is already here'); else world.callBoss(); refresh(); };
@@ -142,18 +182,60 @@
     $('mine').innerHTML = `<canvas data-icon="${pick}"></canvas><h2>${SPECIES[pick].name}</h2><p class="points" title="Births earn 1 point, kills 3, nests 15, the Leviathan 60"></p><p class="facts"></p>`;
     $('perks').innerHTML = Object.entries(PERKS).map(([k, p]) => `<button data-k="${k}">${p.name}<small>${p.cost}</small><span>${p.does}</span></button>`).join('');
     $('boosts').innerHTML = STATS.map((t) => `<button data-k="${t.key}" title="${t.does}"></button>`).join('');
-    $('rivals').innerHTML = SPECIES.map((s, i) => (i === pick ? '' : `<div class="rival" data-i="${i}"><canvas data-icon="${i}"></canvas><div><b>${s.name}</b><small></small></div><button data-do="ally">Ally</button><button data-do="war">War</button></div>`)).join('');
+    rival = SPECIES.findIndex((_, i) => i !== pick);
+    $('rivals').innerHTML = SPECIES.map((s, i) => (i === pick ? '' : `<div class="rival" data-i="${i}"><button class="who"><canvas data-icon="${i}"></canvas><span><b>${s.name}</b><small></small></span><em></em></button><div class="deal"></div></div>`)).join('');
     drawIcons();
   }
   $('perks').onclick = (e) => { const b = e.target.closest('button'); if (b && game.buy(b.dataset.k)) { toast(`${PERKS[b.dataset.k].name} evolved`); refresh(); } };
   $('boosts').onclick = (e) => { const b = e.target.closest('button'); if (b && game.boost(b.dataset.k)) refresh(); };
+  // What you can do from each state. Offers need a yes from the other side.
+  const DEALS = {
+    war: ['ceasefire', 'peace', 'gift'], ceasefire: ['peace', 'ally', 'gift', 'war'], neutral: ['peace', 'ally', 'gift', 'demand', 'war'],
+    peace: ['ally', 'gift', 'demand', 'war'], ally: ['call', 'gift', 'leave', 'war'],
+  };
+  const DEAL_NAME = { ceasefire: 'Ceasefire', peace: 'Peace', ally: 'Ally', gift: `Gift ${Game.GIFT}`, demand: `Demand ${Game.TRIBUTE}`, call: 'Call to war', leave: 'End alliance' };
+  const DEAL_TIP = { gift: 'Give points to improve how they feel about you', demand: 'Works on a species much smaller than yours. They will resent it', call: 'Ask them to fight your enemies', leave: 'Part as friends, with a peace treaty' };
+  const moodWord = (m) => (m < -50 ? 'Hates you' : m < -20 ? 'Angry' : m < 15 ? 'Indifferent' : m < 50 ? 'Friendly' : 'Trusts you');
+  const names = (list) => list.map((s) => SPECIES[s].name).join(' and ');
   $('rivals').onclick = (e) => {
     const b = e.target.closest('button'); if (!b) return;
-    const s = Number(b.closest('.rival').dataset.i);
-    if (b.dataset.do === 'ally') toast(game.askAlliance(s));
-    else world.declareWar(pick, s, 'on your orders');
+    const s = Number(b.closest('.rival').dataset.i), d = b.dataset.do;
+    if (!d) rival = s;
+    else if (d === 'war') world.declareWar(pick, s, 'on your orders');
+    else if (d === 'leave') world.setRelation(pick, s, 'peace');
+    else toast(d === 'gift' ? game.gift(s) : d === 'demand' ? game.demand(s) : d === 'call' ? game.callToWar(s) : game.propose(s, d));
     refresh();
   };
+  $('offerYes').onclick = () => { toast(game.reply(true)); refresh(); };
+  $('offerNo').onclick = () => { toast(game.reply(false)); refresh(); };
+  const fill = (el, html) => { if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; } }; // only touch the page when something changed
+
+  function refreshRivals() {
+    for (const r of $('rivals').children) {
+      const s = Number(r.dataset.i), n = world.count(s), now = world.relation(pick, s), mood = Math.round(world.mood[pick][s]), pact = world.pair(world.pacts, pick, s);
+      r.querySelector('.who').setAttribute('aria-expanded', s === rival);
+      r.querySelector('small').textContent = n ? `${n} alive, ${nestText(world.nests.filter((x) => x.owner === s).length)}. ${moodWord(mood)}` : 'Extinct';
+      const tag = r.querySelector('em'); tag.className = `state ${n ? now : ''}`;
+      tag.textContent = n ? RELATIONS[now].name + (pact ? ` ${Math.ceil((pact.until - world.tick) / 60)}s` : '') : '';
+      if (s !== rival || !n) { fill(r.querySelector('.deal'), ''); continue; }
+      const perks = Object.keys(world.teams[s].perks).map((k) => PERKS[k].name.toLowerCase()).join(', ');
+      const foes = world.enemiesOf(s).filter((x) => x !== pick), pals = world.alliesOf(s).filter((x) => x !== pick), about = [], why = [];
+      if (foes.length) about.push(`At war with ${names(foes)}.`);
+      if (pals.length) about.push(`Allied with ${names(pals)}.`);
+      if (perks) about.push(`Has ${perks}.`);
+      const buttons = DEALS[now].map((d) => {
+        const ask = ['ceasefire', 'peace', 'ally'].includes(d) ? world.answer(pick, s, d) : null;
+        if (ask && !ask.yes) why.push(`${DEAL_NAME[d]}: ${ask.why}.`);
+        const label = d === 'war' ? { ally: 'Betray', peace: 'Break treaty', ceasefire: 'Attack' }[now] || 'Declare war' : DEAL_NAME[d];
+        const off = world.finalWar || (d === 'gift' && game.me.points < Game.GIFT);
+        return `<button data-do="${d}" class="${d === 'war' ? 'hot' : ask && ask.yes ? 'yes' : ''}" title="${DEAL_TIP[d] || RELATIONS[d].does}"${off ? ' disabled' : ''}>${label}${ask && ask.yes ? ' ✓' : ''}</button>`;
+      }).join('');
+      fill(r.querySelector('.deal'), `<div class="mood" title="How they feel about you"><i style="left:${(mood + 100) / 2}%"></i></div><p>${about.join(' ')}</p><div class="row">${buttons}</div><p class="why">${why.join(' ') || RELATIONS[now].does + '.'}</p>`);
+    }
+    $('offer').hidden = !game.offer || game.state !== 'playing';
+    if (game.offer) $('offer').querySelector('p').textContent = `${game.offer.text} (${Math.max(0, Math.ceil((game.offer.until - world.tick) / 60))}s)`;
+  }
+
   function refreshGame() {
     const me = game.me, a = world.averages(pick), nests = (s) => world.nests.filter((n) => n.owner === s).length;
     $('mine').querySelector('.facts').textContent = `${a.n} alive, ${nestText(nests(pick))}, rating ${Evo.rating(a, world.cfg.weights).toFixed(0)}`;
@@ -162,12 +244,7 @@
     const cost = game.boostCost();
     $('boostHint').textContent = `+1 for everyone you lead. Costs ${cost} points, and gets pricier each time.`;
     [...$('boosts').children].forEach((b, i) => { const now = world.base[pick][STATS[i].key]; b.textContent = `${STATS[i].name} ${now}`; b.disabled = me.points < cost || now >= 10; });
-    for (const r of $('rivals').children) {
-      const s = Number(r.dataset.i), n = world.count(s), war = world.war(pick, s), pact = world.allied(pick, s), [ally, fight] = r.querySelectorAll('button');
-      const perks = Object.keys(world.teams[s].perks).map((k) => PERKS[k].name.toLowerCase()).join(', ');
-      r.querySelector('small').textContent = n ? `${n} alive, ${nestText(nests(s))}${war ? ', at war' : pact ? ', ally' : ''}${perks ? `. Has ${perks}` : ''}` : 'Extinct';
-      ally.hidden = fight.hidden = !n; ally.disabled = !!pact || !!world.finalWar; ally.textContent = war ? 'Truce' : 'Ally'; fight.disabled = !!war; fight.textContent = pact ? 'Betray' : 'War';
-    }
+    refreshRivals();
     $('energy').querySelector('i').style.width = `${game.energy}%`;
     $('energy').querySelector('span').textContent = `${Math.floor(game.energy)} god energy`;
   }
@@ -276,10 +353,11 @@
     });
     const total = STATS.reduce((s, t) => s + w[t.key], 0);
     $('formula').textContent = total ? `Rating = 10 × (${STATS.filter((t) => w[t.key]).map((t) => `${w[t.key]} × ${t.name.toLowerCase()}`).join(' + ')}) ÷ ${total}` : 'All weights are zero, so everyone is rated 0.';
-    put('wars', world.wars.map((x) => `<div class="war"><span>${SPECIES[x.a].name} vs ${SPECIES[x.b].name}<br><span class="now">Lost ${x.dead[0]} and ${x.dead[1]}</span></span><button data-a="${x.a}" data-b="${x.b}">Make peace</button></div>`).join('') || '<p class="hint">No wars right now.</p>');
+    if (tab === 'war') refreshMatrix();
   }
   function refresh() {
-    if (game) refreshGame(); else refreshSandbox();
+    if (game) refreshGame(); else { refreshSandbox(); $('offer').hidden = true; }
+    if (tab === 'ranking') refreshRanking();
     const left = game ? Math.ceil(game.finalIn / 60) : 0;
     $('clock').textContent = lesson ? 'Practice world' : game ? (left ? `Final war in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : 'Final war')
       : `Tick ${at(world.tick)}, ${world.creatures.length} alive, generation ${world.creatures.reduce((m, c) => Math.max(m, c.gen), 0)}`;
@@ -300,14 +378,15 @@
     const box = $('inspect');
     if (!box.firstChild) box.innerHTML = '<h2></h2><div class="row"><button id="follow"></button><button id="back">Back to events</button></div><dl></dl><p class="family"></p><canvas aria-label="What this creature\'s brain is doing right now"></canvas>';
     box.querySelector('h2').textContent = `${world.title(c)} (${SPECIES[c.species].name})`;
-    const how = { starved: 'Starved', old: 'Died of old age', killed: 'Killed in war', poisoned: 'Poisoned', struck: 'Struck by lightning', boss: 'Eaten by the Leviathan' };
     const facts = [['Rating', world.rating(c).toFixed(0)], ['Energy', Math.max(0, c.energy).toFixed(0)], ['HP', `${Math.max(0, c.hp).toFixed(0)} / ${world.maxHp(c).toFixed(0)}`],
-      ['Kills', c.kills], ['Kids', c.kids], ['Eaten', c.eaten], ['Age', c.dead ? how[c.how] : `${c.age} / ${Evo.trait.maxAge(c.stats).toFixed(0)}`]].concat(STATS.map((t) => [t.name, c.stats[t.key].toFixed(1)]), [['Generation', c.gen]]);
+      ['Kills', c.kills], ['Kids', c.kids], ['Eaten', c.eaten], ['Age', c.dead ? c.age : `${c.age} / ${Evo.trait.maxAge(c.stats).toFixed(0)}`]].concat(STATS.map((t) => [t.name, c.stats[t.key].toFixed(1)]), [['Generation', c.gen]]);
     box.querySelector('dl').innerHTML = facts.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
     const tag = (r) => `<span class="${r.alive ? '' : 'gone'}">${r.name}${r.kills ? ` (${r.kills} kills)` : ''}</span>`;
     const line = []; for (let r = c.rec.parent; r && line.length < 5; r = r.parent) line.push(tag(r));
     const kids = c.rec.kids.slice(-8).map(tag).join(', ');
-    box.querySelector('.family').innerHTML = `Ancestors: ${line.join(' ← ') || 'none, first of the line'}<br>Kids: ${kids || 'none yet'}`;
+    const hits = c.victims.slice(-8).map((v) => `<span style="color:${SPECIES[v.species].color}">${v.name}</span>`).join(', ');
+    const end = c.dead ? `<b>${fate(c)}${c.killer ? ` (${SPECIES[c.killer.species].name})` : ''}</b><br>` : '';
+    box.querySelector('.family').innerHTML = `${end}Killed: ${hits || 'nobody'}<br>Ancestors: ${line.join(' ← ') || 'none, first of the line'}<br>Kids: ${kids || 'none yet'}`;
     $('follow').textContent = follow ? 'Stop following' : 'Follow'; $('follow').hidden = c.dead;
     Evo.drawBrain(box.querySelector('canvas'), c.brain);
   }

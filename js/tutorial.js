@@ -23,7 +23,7 @@
         { title: 'Throw a rival', text: 'Press Grab. Then drag the marked rival and let go while moving to throw it.', target: () => power('grab'), mark: rival, done: () => game.uses.grab > 0 && !w.creatures.some((c) => c.held) },
         { title: 'Strike with lightning', text: 'Press Lightning and click the marked rival. It hits everyone in the blast, so keep your own species clear.', target: () => power('bolt'), mark: rival, done: () => game.uses.bolt > 0 },
         { title: 'Evolve', text: 'Births, kills and nests earn points. Here are 60 to spend. Open Mutate and buy any mutation.', target: () => inTab('perks', '#perks'), before: () => { game.me.points = Math.max(60, game.me.points); }, done: () => Object.keys(game.me.perks).length > 0 },
-        { title: 'Start a war', text: 'Creatures only bite during a war. Open Rivals and press War next to anyone. You can also ask for an alliance there.', target: () => inTab('rivals', '#rivals'), done: () => w.wars.some((x) => x.a === me || x.b === me) },
+        { title: 'Start a war', text: 'Creatures only bite during a war. Open Diplomacy, pick a rival and declare war. That is also where you ask for peace or an alliance: a tick means they would say yes.', target: () => inTab('rivals', '#rivals'), done: () => w.wars.some((x) => x.a === me || x.b === me) },
         { title: 'Take their nest', text: 'Nests heal you and hatch young. Press Rally and click the marked nest. You capture it by outnumbering its defenders.', target: () => power('rally'),
           mark: () => { const n = closest(w.nests.filter((o) => o.owner !== me && (o.owner < 0 || w.war(me, o.owner)))); return n && { x: n.x, y: n.y, r: 66 }; },
           done: () => w.nests.filter((n) => n.owner === me).length > 1 },

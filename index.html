@@ -26,6 +26,7 @@
       <canvas id="world" aria-label="The world"></canvas>
       <div id="banner" role="status"></div>
       <div id="feed"></div>
+      <div id="offer" role="alertdialog" aria-label="Offer" hidden><p></p><button id="offerYes" class="hot">Accept</button><button id="offerNo">Decline</button></div>
       <div id="toast" role="status"></div>
       <div id="zoom"><button id="zoomIn" aria-label="Zoom in">+</button><button id="zoomOut" aria-label="Zoom out">&minus;</button></div>
     </div>
@@ -42,16 +43,18 @@
       <section data-page="perks"><div id="perks"></div></section>
       <section data-page="stats"><p class="hint" id="boostHint"></p><div id="boosts"></div></section>
       <section data-page="rivals"><div id="rivals"></div></section>
+      <section data-page="ranking"><div id="teamStats"></div>
+        <div class="row" id="rankBar"><select id="rankWho" aria-label="Which creatures"></select><span id="rankSort" class="row" role="group" aria-label="Sort by"></span></div>
+        <div id="rank"></div></section>
 
       <section data-page="species"><p class="hint">Pick one to change its stats. Living creatures change too, then keep evolving.</p><div id="species"></div></section>
       <section data-page="rules"><h2>Power rating formula</h2><p class="hint">A higher rating bites harder, and creatures can sense if an enemy outranks them.</p><div id="weights"></div><p id="formula"></p>
         <h2>Brains</h2>
         <label class="check"><input type="checkbox" id="learning"> Learn during life (RL)</label>
         <label class="check"><input type="checkbox" id="inheritLearned"> Kids inherit what parents learned</label></section>
-      <section data-page="war"><div id="wars"></div>
-        <div class="row"><select id="warA" aria-label="First side"></select><span>vs</span><select id="warB" aria-label="Second side"></select><button id="declare" class="hot">Start war</button></div>
+      <section data-page="war"><p class="hint">Pick a pair, then choose how they get along.</p><div id="matrix"></div><p id="pairText"></p><div id="states" class="row"></div>
         <label class="check"><input type="checkbox" id="autoWars"> Let wars break out over food</label>
-        <label class="check"><input type="checkbox" id="alliances"> Alliances and betrayals</label></section>
+        <label class="check"><input type="checkbox" id="alliances"> Species make their own deals</label></section>
       <section data-page="world"><div id="sliders"></div>
         <label class="check"><input type="checkbox" id="terrain"> Zones and nests (starts a new world)</label>
         <label class="check"><input type="checkbox" id="boss"> Leviathan visits</label>
